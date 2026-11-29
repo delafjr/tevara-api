@@ -209,7 +209,7 @@ class CloudinaryService
     /**
      * Upload binary string (seperti output PDF DOMPDF) ke Cloudinary endpoint raw.
      */
-    public function uploadRawContent(string $content, string $filename, string $folder): string
+    public function uploadRawContent(string $content, string $filename, string $folder, ?string $publicId = null): string
     {
         if (empty($this->cloudName) || empty($this->apiKey) || empty($this->apiSecret)) {
             throw new RuntimeException('Cloudinary credentials belum lengkap di .env.');
@@ -221,6 +221,11 @@ class CloudinaryService
             'folder'    => $targetFolder,
             'timestamp' => $timestamp,
         ];
+
+        if (! empty($publicId)) {
+            $paramsToSign['public_id'] = $publicId;
+        }
+
         ksort($paramsToSign);
 
         $signParts = [];
@@ -229,14 +234,20 @@ class CloudinaryService
         }
         $signature = sha1(implode('&', $signParts) . $this->apiSecret);
 
+        $postData = [
+            'api_key'   => $this->apiKey,
+            'timestamp' => $timestamp,
+            'folder'    => $targetFolder,
+            'signature' => $signature,
+        ];
+
+        if (! empty($publicId)) {
+            $postData['public_id'] = $publicId;
+        }
+
         $response = Http::timeout(60)
             ->attach('file', $content, $filename)
-            ->post("https://api.cloudinary.com/v1_1/{$this->cloudName}/raw/upload", [
-                'api_key'   => $this->apiKey,
-                'timestamp' => $timestamp,
-                'folder'    => $targetFolder,
-                'signature' => $signature,
-            ]);
+            ->post("https://api.cloudinary.com/v1_1/{$this->cloudName}/raw/upload", $postData);
 
         if (! $response->successful()) {
             $errorMsg = $response->json('error.message') ?? $response->body();

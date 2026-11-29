@@ -466,7 +466,8 @@ final class ProposalHandoverController extends Controller
                 $documentUrl = $this->cloudinary->uploadRawContent(
                     $pdf,
                     $safeNumber.'.pdf',
-                    CloudinaryService::FOLDER_BAST_GENERATE
+                    CloudinaryService::FOLDER_BAST_GENERATE,
+                    $safeNumber.'.pdf'
                 );
                 $lockedProposal->forceFill(['bast_document_url' => $documentUrl])->save();
 
@@ -580,6 +581,37 @@ final class ProposalHandoverController extends Controller
         );
 
         if (filter_var($path, FILTER_VALIDATE_URL)) {
+            // Jika disimpan di Cloudinary raw upload, stream dengan auth Cloudinary untuk mengatasi ACL/delivery restriction pada PDF
+            if (str_contains($path, 'cloudinary.com')) {
+                $cloudName = config('services.cloudinary.cloud_name', env('CLOUDINARY_CLOUD_NAME'));
+                $apiKey    = config('services.cloudinary.api_key', env('CLOUDINARY_API_KEY'));
+                $apiSecret = config('services.cloudinary.api_secret', env('CLOUDINARY_API_SECRET'));
+
+                $safeNumber = preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $proposal->bast_number);
+                $downloadFilename = ($safeNumber ?: 'bast-' . $proposal->id) . '.pdf';
+
+                if (preg_match('#/bast/generate-bast/[^/?]+#', $path, $matches)) {
+                    $publicId = ltrim($matches[0], '/');
+                    $apiDownloadUrl = "https://api.cloudinary.com/v1_1/{$cloudName}/raw/download?public_id=" . urlencode($publicId) . "&type=upload";
+
+                    return response()->streamDownload(function () use ($apiDownloadUrl, $apiKey, $apiSecret) {
+                        $stream = fopen($apiDownloadUrl, 'r', false, stream_context_create([
+                            'http' => [
+                                'header' => 'Authorization: Basic ' . base64_encode("{$apiKey}:{$apiSecret}"),
+                                'timeout' => 60,
+                            ],
+                        ]));
+                        if ($stream) {
+                            fpassthru($stream);
+                            fclose($stream);
+                        }
+                    }, $downloadFilename, [
+                        'Content-Type' => 'application/pdf',
+                        'Content-Disposition' => 'attachment; filename="' . $downloadFilename . '"',
+                    ]);
+                }
+            }
+
             return redirect()->away($path);
         }
 
