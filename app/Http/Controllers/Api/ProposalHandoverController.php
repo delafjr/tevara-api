@@ -201,6 +201,7 @@ final class ProposalHandoverController extends Controller
         ];
 
         $rules['repository_url'] = ['nullable', 'url', 'max:255'];
+        $rules['maintenance_warranty_months'] = ['nullable', 'integer', 'min:0'];
 
         if ($isSourceCode) {
             $rules['app_url'] = ['nullable', 'url', 'max:255'];
@@ -265,6 +266,10 @@ final class ProposalHandoverController extends Controller
                     $sequence = (int) $matches[1] + 1;
                 }
 
+                $warrantyMonths = array_key_exists('maintenance_warranty_months', $validated)
+                    ? (int) $validated['maintenance_warranty_months']
+                    : ($lockedProposal->warranty_months ?? 3);
+
                 $lockedProposal->forceFill([
                     'bast_number'          => $lockedProposal->bast_number ?: $prefix.str_pad((string) $sequence, 3, '0', STR_PAD_LEFT),
                     'repository_url'       => $isSourceCode ? ($validated['repository_url'] ?? null) : null,
@@ -280,6 +285,8 @@ final class ProposalHandoverController extends Controller
                     'client_signoff_name'  => null,
                     'client_approved'      => false,
                     'bast_approved_at'     => null,
+                    'has_warranty'         => $warrantyMonths > 0,
+                    'warranty_months'      => $warrantyMonths,
                     'warranty_start_date'  => null,
                     'warranty_end_date'    => null,
                 ])->save();
