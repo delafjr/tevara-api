@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\MaintenanceTicketController;
 use App\Http\Controllers\Api\MasterDataController;
+use App\Http\Controllers\Api\ModuleController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\ProposalContractController;
