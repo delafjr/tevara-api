@@ -16,6 +16,9 @@ class CloudinaryService
     public const FOLDER_TASK = 'tevara/task';
     public const FOLDER_PEMBAYARAN = 'tevara/pembayaran';
     public const FOLDER_MAINTENANCE = 'tevara/maintenance';
+    public const FOLDER_BAST_DOKUMENTASI = 'bast/dokumentasi-api';
+    public const FOLDER_BAST_PANDUAN = 'bast/panduan-penggunaan';
+    public const FOLDER_BAST_GENERATE = 'bast/generate-bast';
 
     private const MAX_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
     private const ALLOWED_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'svg'];
@@ -127,9 +130,6 @@ class CloudinaryService
         $targetFolder = str_starts_with($folder, 'tevara/') ? $folder : 'tevara/' . ltrim($folder, '/');
         $timestamp    = time();
         $paramsToSign = ['folder' => $targetFolder, 'timestamp' => $timestamp];
-        if ($isPdf) {
-            $paramsToSign['resource_type'] = 'raw';
-        }
         ksort($paramsToSign);
 
         $signParts = [];
@@ -153,6 +153,95 @@ class CloudinaryService
             $errorMsg = $response->json('error.message') ?? $response->body();
             Log::error('Cloudinary uploadProofFile gagal', ['status' => $response->status(), 'error' => $errorMsg]);
             throw new RuntimeException('Gagal mengunggah berkas ke Cloudinary: ' . $errorMsg);
+        }
+
+        return (string) $response->json('secure_url');
+    }
+
+    /**
+     * Upload berkas dokumen/lampiran (PDF, DOCX, ZIP, dll) ke Cloudinary endpoint raw.
+     */
+    public function uploadRawFile(UploadedFile $file, string $folder, string $fieldName = 'file'): string
+    {
+        if (! $file->isValid()) {
+            throw ValidationException::withMessages([$fieldName => ['Berkas yang diunggah tidak valid atau rusak.']]);
+        }
+        if ($file->getSize() > self::MAX_SIZE_BYTES) {
+            throw ValidationException::withMessages([$fieldName => ['Ukuran berkas maksimal 10 MB.']]);
+        }
+
+        if (empty($this->cloudName) || empty($this->apiKey) || empty($this->apiSecret)) {
+            throw new RuntimeException('Cloudinary credentials belum lengkap di .env.');
+        }
+
+        $targetFolder = trim($folder, '/');
+        $timestamp    = time();
+        $paramsToSign = [
+            'folder'    => $targetFolder,
+            'timestamp' => $timestamp,
+        ];
+        ksort($paramsToSign);
+
+        $signParts = [];
+        foreach ($paramsToSign as $k => $v) {
+            $signParts[] = "{$k}={$v}";
+        }
+        $signature = sha1(implode('&', $signParts) . $this->apiSecret);
+
+        $response = Http::timeout(60)
+            ->attach('file', fopen($file->getRealPath(), 'r'), $file->getClientOriginalName())
+            ->post("https://api.cloudinary.com/v1_1/{$this->cloudName}/raw/upload", [
+                'api_key'   => $this->apiKey,
+                'timestamp' => $timestamp,
+                'folder'    => $targetFolder,
+                'signature' => $signature,
+            ]);
+
+        if (! $response->successful()) {
+            $errorMsg = $response->json('error.message') ?? $response->body();
+            Log::error('Cloudinary uploadRawFile gagal', ['status' => $response->status(), 'error' => $errorMsg]);
+            throw new RuntimeException('Gagal mengunggah dokumen ke Cloudinary: ' . $errorMsg);
+        }
+
+        return (string) $response->json('secure_url');
+    }
+
+    /**
+     * Upload binary string (seperti output PDF DOMPDF) ke Cloudinary endpoint raw.
+     */
+    public function uploadRawContent(string $content, string $filename, string $folder): string
+    {
+        if (empty($this->cloudName) || empty($this->apiKey) || empty($this->apiSecret)) {
+            throw new RuntimeException('Cloudinary credentials belum lengkap di .env.');
+        }
+
+        $targetFolder = trim($folder, '/');
+        $timestamp    = time();
+        $paramsToSign = [
+            'folder'    => $targetFolder,
+            'timestamp' => $timestamp,
+        ];
+        ksort($paramsToSign);
+
+        $signParts = [];
+        foreach ($paramsToSign as $k => $v) {
+            $signParts[] = "{$k}={$v}";
+        }
+        $signature = sha1(implode('&', $signParts) . $this->apiSecret);
+
+        $response = Http::timeout(60)
+            ->attach('file', $content, $filename)
+            ->post("https://api.cloudinary.com/v1_1/{$this->cloudName}/raw/upload", [
+                'api_key'   => $this->apiKey,
+                'timestamp' => $timestamp,
+                'folder'    => $targetFolder,
+                'signature' => $signature,
+            ]);
+
+        if (! $response->successful()) {
+            $errorMsg = $response->json('error.message') ?? $response->body();
+            Log::error('Cloudinary uploadRawContent gagal', ['status' => $response->status(), 'error' => $errorMsg]);
+            throw new RuntimeException('Gagal mengunggah dokumen ke Cloudinary: ' . $errorMsg);
         }
 
         return (string) $response->json('secure_url');
@@ -188,13 +277,17 @@ class CloudinaryService
 
         // Jika URL Cloudinary
         if (str_contains($url, 'cloudinary.com')) {
+            $isRaw = str_contains($url, '/raw/upload/');
             $path = parse_url($url, PHP_URL_PATH);
-            if ($path && preg_match('/upload\/(?:v\d+\/)?(.+?)(?:\.[^.]+)?$/', $path, $matches)) {
+            $pattern = $isRaw ? '/upload\/(?:v\d+\/)?(.+)$/' : '/upload\/(?:v\d+\/)?(.+?)(?:\.[^.]+)?$/';
+
+            if ($path && preg_match($pattern, $path, $matches)) {
                 $publicId = $matches[1];
                 $timestamp = time();
+                $resourceType = $isRaw ? 'raw' : 'image';
                 $signature = sha1("public_id={$publicId}&timestamp={$timestamp}" . $this->apiSecret);
 
-                $response = Http::timeout(30)->post("https://api.cloudinary.com/v1_1/{$this->cloudName}/image/destroy", [
+                $response = Http::timeout(30)->post("https://api.cloudinary.com/v1_1/{$this->cloudName}/{$resourceType}/destroy", [
                     'public_id' => $publicId,
                     'api_key'   => $this->apiKey,
                     'timestamp' => $timestamp,
