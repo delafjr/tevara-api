@@ -8,7 +8,7 @@ class Module extends Model
 {
     public $timestamps = false;
 
-    protected $fillable = ['proposal_id', 'title', 'description'];
+    protected $fillable = ['proposal_id', 'title', 'description', 'estimated_cost', 'status', 'payment_id'];
 
     public function proposal()
     {

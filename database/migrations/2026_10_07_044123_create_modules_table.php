@@ -13,6 +13,7 @@ return new class extends Migration
             $table->foreignId('proposal_id')->constrained('proposals')->cascadeOnDelete();
             $table->string('title');
             $table->text('description')->nullable();
+            $table->decimal('estimated_cost', 15, 2)->default(0);
             $table->timestamp('created_at')->useCurrent();
         });
     }
