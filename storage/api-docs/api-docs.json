@@ -47,8 +47,8 @@
                 "tags": [
                     "F-08: Maintenance"
                 ],
-                "summary": "Buat tiket maintenance baru",
-                "description": "Klien bisa lapor bug. Pengurus TeFa bisa buat tiket inisiatif. `reported_by` otomatis dari token.",
+                "summary": "Buat tiket maintenance / laporan bug baru (Hanya Klien)",
+                "description": "Hanya klien pemilik proyek yang dapat melaporkan bug / error maintenance. `reported_by` otomatis dari user login klien.",
                 "operationId": "5bbc5f4776206169c6a282de2a82a16b",
                 "parameters": [
                     {
@@ -63,7 +63,7 @@
                 "requestBody": {
                     "required": true,
                     "content": {
-                        "application/json": {
+                        "multipart/form-data": {
                             "schema": {
                                 "required": [
                                     "title"
@@ -85,6 +85,11 @@
                                             "medium",
                                             "high"
                                         ]
+                                    },
+                                    "image": {
+                                        "type": "string",
+                                        "format": "binary",
+                                        "nullable": true
                                     }
                                 },
                                 "type": "object"
