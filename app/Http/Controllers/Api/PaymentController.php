@@ -473,22 +473,29 @@ final class PaymentController extends Controller
                 if ($module) {
                     $module->update(['status' => 'approved']);
 
-                    // Find 'Active' status ID (usually id = 7 or query by name)
+                    // Reaktivasi proposal ke status Active
                     $activeStatus = \App\Models\ProposalStatus::where('name', 'Active')->first();
                     $activeStatusId = $activeStatus ? $activeStatus->id : 7;
 
-                    $currentProgress = (float) ($proposal->overall_progress ?? 100);
-                    $newProgress = min(95.0, max(0.0, $currentProgress - 10.0)); // Drop progress below 100%
+                    // Progress dihitung murni dari rata-rata tasks
+                    $recalculatedProgress = $proposal->syncOverallProgress();
 
                     $proposal->update([
                         'status_id'        => $activeStatusId,
-                        'overall_progress' => $newProgress,
+                        'overall_progress' => $recalculatedProgress,
                     ]);
 
-                    // Send notification to PM to assign task
-                    $this->notifications->notifyPm($proposal, 'proposal.pm_assigned', [
-                        'code'  => $proposal->project_code ?? $proposal->proposal_code,
-                        'title' => $proposal->title . " (Modul Baru: " . $module->title . ")",
+                    // Beri tahu PM agar segera menunjuk mahasiswa & menentukan deadline pengerjaan
+                    $this->notifications->notifyPm($proposal, 'maintenance.module_activated', [
+                        'module' => $module->title,
+                        'code'   => $proposal->project_code ?? $proposal->proposal_code,
+                    ]);
+
+                    // Beri tahu klien bahwa pembayaran modul diverifikasi
+                    $this->notifications->notifyClient($proposal, 'payment.verified', [
+                        'term'   => 'Modul Tambahan: ' . $module->title,
+                        'amount' => $this->rupiah($payment->amount),
+                        'code'   => $proposal->proposal_code,
                     ]);
                 }
             }

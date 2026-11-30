@@ -63,10 +63,10 @@ final class ModuleController extends Controller
         $code = $proposal->project_code ?? $proposal->proposal_code;
 
         // Notifikasi ke semua Pengurus TeFa
-        $this->notifications->notifyRole('pengurus_tefa', 'maintenance.extension_requested', [
+        $this->notifications->notifyRole('pengurus_tefa', 'maintenance.module_requested', [
             'client' => $request->user()->name,
-            'type'   => 'modul tambahan (' . $module->title . ')',
-            'months' => 0,
+            'module' => $module->title,
+            'cost'   => number_format((float) $module->estimated_cost, 0, ',', '.'),
             'code'   => $code,
         ], $proposal->id);
 
@@ -84,24 +84,28 @@ final class ModuleController extends Controller
         $proposal = Proposal::findOrFail($id);
         $module = Module::where('proposal_id', $proposal->id)->findOrFail($moduleId);
 
+        abort_if($module->status !== 'pending', 422, 'Pengajuan modul ini sudah diproses sebelumnya.');
+
         $validated = $request->validate([
             'decision'       => ['required', 'in:approved,rejected'],
             'price'          => ['nullable', 'numeric', 'min:0'],
-            'reviewer_notes' => ['nullable', 'string', 'max:1000'],
+            'reviewer_notes' => ['required_if:decision,rejected', 'nullable', 'string', 'max:1000'],
+        ], [
+            'reviewer_notes.required_if' => 'Alasan penolakan wajib diisi agar klien mengetahui penyebabnya.',
         ]);
 
         $code = $proposal->project_code ?? $proposal->proposal_code;
 
         if ($validated['decision'] === 'approved') {
             $price = (float) ($validated['price'] ?? $module->estimated_cost);
+            $deadline = now()->addDays(7);
 
-            $payment = DB::transaction(function () use ($proposal, $module, $price) {
+            $payment = DB::transaction(function () use ($proposal, $module, $price, $deadline) {
                 $maxSeq = Payment::where('proposal_id', $proposal->id)->max('term_sequence') ?? 0;
                 $nextSeq = $maxSeq + 1;
 
                 $year = date('Y');
-                $count = Payment::count() + 1;
-                $invoiceNumber = sprintf('INV/%s/%06d', $year, $count);
+                $invoiceNumber = sprintf('INV/%s/%06d', $year, (int) (Payment::max('id') ?? 0) + 1);
 
                 $payment = Payment::create([
                     'proposal_id'    => $proposal->id,
@@ -109,7 +113,7 @@ final class ModuleController extends Controller
                     'payment_type'   => 'module',
                     'description'    => "Pembayaran Modul Tambahan: {$module->title}",
                     'amount'         => $price,
-                    'due_date'       => now()->addDays(7)->toDateString(),
+                    'due_date'       => $deadline->toDateString(),
                     'invoice_number' => $invoiceNumber,
                     'status'         => 'PENDING',
                 ]);
@@ -124,11 +128,10 @@ final class ModuleController extends Controller
                 return $payment;
             });
 
-            $this->notifications->notifyClient($proposal, 'maintenance.extension_offered', [
-                'type'     => 'modul tambahan "' . $module->title . '"',
-                'months'   => 0,
+            $this->notifications->notifyClient($proposal, 'maintenance.module_approved', [
+                'module'   => $module->title,
                 'price'    => number_format($price, 0, ',', '.'),
-                'deadline' => now()->addDays(7)->translatedFormat('d M Y H:i'),
+                'deadline' => $deadline->translatedFormat('d M Y H:i'),
                 'code'     => $code,
             ]);
 
@@ -140,15 +143,16 @@ final class ModuleController extends Controller
 
         $module->update([
             'status'         => 'rejected',
-            'reviewer_notes' => $validated['reviewer_notes'] ?? null,
+            'reviewer_notes' => $validated['reviewer_notes'],
         ]);
 
-        $this->notifications->notifyClient($proposal, 'maintenance.extension_rejected', [
-            'type' => 'modul tambahan "' . $module->title . '"',
-            'code' => $code,
+        $this->notifications->notifyClient($proposal, 'maintenance.module_rejected', [
+            'module' => $module->title,
+            'reason' => $validated['reviewer_notes'],
+            'code'   => $code,
         ]);
 
-        return $this->ok('Pengajuan modul tambahan telah ditolak.', $module);
+        return $this->ok('Pengajuan modul tambahan telah ditolak.', $module->fresh());
     }
 
     private function authorizeAccess(Proposal $proposal, Request $request): void
