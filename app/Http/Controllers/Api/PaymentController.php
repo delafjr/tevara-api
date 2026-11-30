@@ -436,36 +436,68 @@ final class PaymentController extends Controller
         ]);
 
         // Jika pembayaran maintenance diverifikasi, aktifkan masa pemeliharaan
-        if ($data['status'] === 'VERIFIED' && $payment->payment_type === 'maintenance') {
-            $extReq = WarrantyExtensionRequest::where('payment_id', $payment->id)->first();
-            if ($extReq) {
-                $extReq->update(['status' => 'approved']);
+        if ($data['status'] === 'VERIFIED') {
+            if ($payment->payment_type === 'maintenance') {
+                $extReq = WarrantyExtensionRequest::where('payment_id', $payment->id)->first();
+                if ($extReq) {
+                    $extReq->update(['status' => 'approved']);
 
-                $latestMaintenance = ProjectMaintenance::where('proposal_id', $proposal->id)
-                    ->where('type', 'maintenance')
-                    ->where('status', 'active')
-                    ->whereNotNull('end_date')
-                    ->orderByDesc('end_date')
-                    ->first();
+                    $latestMaintenance = ProjectMaintenance::where('proposal_id', $proposal->id)
+                        ->where('type', 'maintenance')
+                        ->where('status', 'active')
+                        ->whereNotNull('end_date')
+                        ->orderByDesc('end_date')
+                        ->first();
 
-                $baseDate = $latestMaintenance && $latestMaintenance->end_date && $latestMaintenance->end_date->isFuture()
-                    ? $latestMaintenance->end_date->copy()
-                    : Carbon::today();
+                    $baseDate = $latestMaintenance && $latestMaintenance->end_date && $latestMaintenance->end_date->isFuture()
+                        ? $latestMaintenance->end_date->copy()
+                        : Carbon::today();
 
-                $newEnd = $baseDate->copy()->addMonthsNoOverflow($extReq->months);
+                    $newEnd = $baseDate->copy()->addMonthsNoOverflow($extReq->months);
 
-                ProjectMaintenance::create([
-                    'proposal_id'     => $proposal->id,
-                    'type'            => 'maintenance',
-                    'duration_months' => $extReq->months,
-                    'start_date'      => $baseDate->toDateString(),
-                    'end_date'        => $newEnd->toDateString(),
-                    'status'          => 'active',
-                    'notes'           => "Perpanjangan maintenance {$extReq->months} bulan lunas (Invoice: {$payment->invoice_number})",
-                ]);
+                    ProjectMaintenance::create([
+                        'proposal_id'     => $proposal->id,
+                        'type'            => 'maintenance',
+                        'duration_months' => $extReq->months,
+                        'start_date'      => $baseDate->toDateString(),
+                        'end_date'        => $newEnd->toDateString(),
+                        'status'          => 'active',
+                        'notes'           => "Perpanjangan maintenance {$extReq->months} bulan lunas (Invoice: {$payment->invoice_number})",
+                    ]);
 
-                $proposal->maintenance_months = (int) ($proposal->maintenance_months ?? 0) + $extReq->months;
-                $proposal->save();
+                    $proposal->maintenance_months = (int) ($proposal->maintenance_months ?? 0) + $extReq->months;
+                    $proposal->save();
+                }
+            } elseif ($payment->payment_type === 'module') {
+                $module = \App\Models\Module::where('payment_id', $payment->id)->first();
+                if ($module) {
+                    $module->update(['status' => 'approved']);
+
+                    // Reaktivasi proposal ke status Active
+                    $activeStatus = \App\Models\ProposalStatus::where('name', 'Active')->first();
+                    $activeStatusId = $activeStatus ? $activeStatus->id : 7;
+
+                    // Progress dihitung murni dari rata-rata tasks
+                    $recalculatedProgress = $proposal->syncOverallProgress();
+
+                    $proposal->update([
+                        'status_id'        => $activeStatusId,
+                        'overall_progress' => $recalculatedProgress,
+                    ]);
+
+                    // Beri tahu PM agar segera menunjuk mahasiswa & menentukan deadline pengerjaan
+                    $this->notifications->notifyPm($proposal, 'maintenance.module_activated', [
+                        'module' => $module->title,
+                        'code'   => $proposal->project_code ?? $proposal->proposal_code,
+                    ]);
+
+                    // Beri tahu klien bahwa pembayaran modul diverifikasi
+                    $this->notifications->notifyClient($proposal, 'payment.verified', [
+                        'term'   => 'Modul Tambahan: ' . $module->title,
+                        'amount' => $this->rupiah($payment->amount),
+                        'code'   => $proposal->proposal_code,
+                    ]);
+                }
             }
         }
 

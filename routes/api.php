@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\MaintenanceTicketController;
 use App\Http\Controllers\Api\MasterDataController;
+use App\Http\Controllers\Api\ModuleController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\ProposalContractController;
@@ -152,6 +153,16 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::post('proposals/{id}/team', [ProposalTeamController::class, 'store'])->whereNumber('id');
             Route::put('proposals/{id}/team/{memberId}', [ProposalTeamController::class, 'update'])->whereNumber('id')->whereNumber('memberId');
             Route::delete('proposals/{id}/team/{memberId}', [ProposalTeamController::class, 'destroy'])->whereNumber('id')->whereNumber('memberId');
+        });
+
+        // ── F-XX: Post-Handover Module Addition Requests ──
+        Route::middleware('role:klien')->group(function () {
+            Route::post('proposals/{id}/modules', [ModuleController::class, 'store'])->whereNumber('id');
+        });
+
+        Route::middleware('role:pengurus_tefa|klien')->group(function () {
+            Route::get('proposals/{id}/modules', [ModuleController::class, 'index'])->whereNumber('id');
+            Route::patch('proposals/{id}/modules/{moduleId}/review', [ModuleController::class, 'review'])->whereNumber('id')->whereNumber('moduleId');
         });
 
         // ── F-05: Tasks & Progress Report ───────────────
