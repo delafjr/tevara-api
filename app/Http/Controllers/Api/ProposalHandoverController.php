@@ -463,6 +463,11 @@ final class ProposalHandoverController extends Controller
                 $lockedProposal->load(['status', 'client.clientPic.clientProfile.user', 'client.clientProfile.user']);
                 $safeNumber = preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $lockedProposal->bast_number);
                 $pdf = Pdf::loadView('documents.bast', ['proposal' => $lockedProposal])->output();
+
+                // Simpan secara lokal agar unduhan instan tanpa delay jaringan eksternal
+                $localPath = 'bast/generate-bast/' . $safeNumber . '.pdf';
+                Storage::disk('public')->put($localPath, $pdf);
+
                 $documentUrl = $this->cloudinary->uploadRawContent(
                     $pdf,
                     $safeNumber.'.pdf',
@@ -566,58 +571,82 @@ final class ProposalHandoverController extends Controller
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'))],
         responses: [new OA\Response(response: 200, description: 'PDF BAST')]
     )]
-    public function downloadBast(Request $request, int|string $id): StreamedResponse|RedirectResponse
+    public function downloadBast(Request $request, int|string $id): StreamedResponse|RedirectResponse|\Symfony\Component\HttpFoundation\BinaryFileResponse
     {
         $proposal = Proposal::query()->findOrFail($id);
         if ($request->user()->hasRole('klien')) {
             $this->authorizeClient($proposal, $request);
         }
 
-        $path = $proposal->bast_document_url;
         abort_unless(
-            $proposal->client_approved && $path,
+            $proposal->client_approved,
             404,
-            'PDF BAST belum tersedia.'
+            'BAST belum disetujui klien.'
         );
 
-        if (filter_var($path, FILTER_VALIDATE_URL)) {
-            // Jika disimpan di Cloudinary raw upload, stream dengan auth Cloudinary untuk mengatasi ACL/delivery restriction pada PDF
-            if (str_contains($path, 'cloudinary.com')) {
-                $cloudName = config('services.cloudinary.cloud_name', env('CLOUDINARY_CLOUD_NAME'));
-                $apiKey    = config('services.cloudinary.api_key', env('CLOUDINARY_API_KEY'));
-                $apiSecret = config('services.cloudinary.api_secret', env('CLOUDINARY_API_SECRET'));
+        $safeNumber = preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $proposal->bast_number);
+        $downloadFilename = ($safeNumber ?: 'bast-' . $proposal->id) . '.pdf';
+        $localPath = 'bast/generate-bast/' . $safeNumber . '.pdf';
 
-                $safeNumber = preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $proposal->bast_number);
-                $downloadFilename = ($safeNumber ?: 'bast-' . $proposal->id) . '.pdf';
+        // 1. Prioritaskan file lokal bila sudah ada (cepat, tidak bergantung pada koneksi Cloudinary)
+        if (Storage::disk('public')->exists($localPath)) {
+            return Storage::disk('public')->download($localPath, $downloadFilename, [
+                'Content-Type' => 'application/pdf',
+            ]);
+        }
 
-                if (preg_match('#/bast/generate-bast/[^/?]+#', $path, $matches)) {
-                    $publicId = ltrim($matches[0], '/');
-                    $apiDownloadUrl = "https://api.cloudinary.com/v1_1/{$cloudName}/raw/download?public_id=" . urlencode($publicId) . "&type=upload";
+        $path = $proposal->bast_document_url;
 
-                    return response()->streamDownload(function () use ($apiDownloadUrl, $apiKey, $apiSecret) {
-                        $stream = fopen($apiDownloadUrl, 'r', false, stream_context_create([
-                            'http' => [
-                                'header' => 'Authorization: Basic ' . base64_encode("{$apiKey}:{$apiSecret}"),
-                                'timeout' => 60,
-                            ],
-                        ]));
-                        if ($stream) {
-                            fpassthru($stream);
-                            fclose($stream);
+        // 2. Jika tersimpan di Cloudinary raw download, stream dengan timeout cukup
+        if ($path && filter_var($path, FILTER_VALIDATE_URL) && str_contains($path, 'cloudinary.com')) {
+            $cloudName = config('services.cloudinary.cloud_name', env('CLOUDINARY_CLOUD_NAME'));
+            $apiKey    = config('services.cloudinary.api_key', env('CLOUDINARY_API_KEY'));
+            $apiSecret = config('services.cloudinary.api_secret', env('CLOUDINARY_API_SECRET'));
+
+            if (preg_match('#/bast/generate-bast/[^/?]+#', $path, $matches)) {
+                $publicId = ltrim($matches[0], '/');
+                $apiDownloadUrl = "https://api.cloudinary.com/v1_1/{$cloudName}/raw/download?public_id=" . urlencode($publicId) . "&type=upload";
+
+                return response()->streamDownload(function () use ($apiDownloadUrl, $apiKey, $apiSecret, $localPath) {
+                    $stream = fopen($apiDownloadUrl, 'r', false, stream_context_create([
+                        'http' => [
+                            'header' => 'Authorization: Basic ' . base64_encode("{$apiKey}:{$apiSecret}"),
+                            'timeout' => 60,
+                        ],
+                    ]));
+                    if ($stream) {
+                        // Sambil stream, simpan cache lokal untuk request berikutnya
+                        $content = stream_get_contents($stream);
+                        fclose($stream);
+                        if ($content !== false) {
+                            try {
+                                Storage::disk('public')->put($localPath, $content);
+                            } catch (\Throwable) {}
+                            echo $content;
                         }
-                    }, $downloadFilename, [
-                        'Content-Type' => 'application/pdf',
-                        'Content-Disposition' => 'attachment; filename="' . $downloadFilename . '"',
-                    ]);
-                }
+                    }
+                }, $downloadFilename, [
+                    'Content-Type' => 'application/pdf',
+                    'Content-Disposition' => 'attachment; filename="' . $downloadFilename . '"',
+                ]);
             }
 
             return redirect()->away($path);
         }
 
-        abort_unless(Storage::disk('public')->exists($path), 404, 'PDF BAST belum tersedia.');
+        // 3. Fallback: generate on-the-fly jika file belum pernah disimpan
+        $proposal->load(['status', 'client.clientPic.clientProfile.user', 'client.clientProfile.user']);
+        $pdf = Pdf::loadView('documents.bast', ['proposal' => $proposal])->output();
+        try {
+            Storage::disk('public')->put($localPath, $pdf);
+        } catch (\Throwable) {}
 
-        return Storage::disk('public')->download($path);
+        return response()->streamDownload(function () use ($pdf) {
+            echo $pdf;
+        }, $downloadFilename, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="' . $downloadFilename . '"',
+        ]);
     }
 
     private function hasIncompleteBast(Proposal $proposal): bool
