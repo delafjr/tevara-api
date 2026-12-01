@@ -125,6 +125,62 @@ final class UserController extends Controller
         );
     }
 
+    #[OA\Post(
+        path: '/users/company',
+        summary: 'Daftarkan perusahaan klien baru (Pengurus TeFa)',
+        description: 'Mendaftarkan akun perusahaan klien baru beserta ClientProfile, dan opsional sekaligus membuat akun PIC klien apabila pic_name dan pic_email diisi.',
+        security: [['bearerAuth' => []]],
+        tags: ['Users'],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                required: ['name', 'email', 'password', 'password_confirmation'],
+                properties: [
+                    new OA\Property(property: 'name', type: 'string', maxLength: 150, example: 'PT. Maju Bersama Sentosa'),
+                    new OA\Property(property: 'email', type: 'string', format: 'email', example: 'contact@majubersamasentosa.co.id'),
+                    new OA\Property(property: 'password', type: 'string', format: 'password', minLength: 8, example: 'password123'),
+                    new OA\Property(property: 'password_confirmation', type: 'string', format: 'password', example: 'password123'),
+                    new OA\Property(property: 'phone_number', type: 'string', maxLength: 20, nullable: true, example: '6281234567890'),
+                    new OA\Property(property: 'address', type: 'string', maxLength: 500, nullable: true, example: 'Jl. Prof. Soedarto, Semarang'),
+                    new OA\Property(property: 'client_type', type: 'string', enum: ['EXTERNAL', 'INTERNAL'], nullable: true, example: 'EXTERNAL'),
+                    new OA\Property(property: 'pic_name', type: 'string', maxLength: 100, nullable: true, example: 'Budi Santoso'),
+                    new OA\Property(property: 'pic_email', type: 'string', format: 'email', nullable: true, example: 'budi@majubersamasentosa.co.id'),
+                    new OA\Property(property: 'pic_phone', type: 'string', maxLength: 20, nullable: true, example: '6289876543210'),
+                    new OA\Property(property: 'pic_position', type: 'string', maxLength: 100, nullable: true, example: 'IT Manager'),
+                    new OA\Property(property: 'pic_password', type: 'string', format: 'password', minLength: 8, nullable: true, example: 'Password123!'),
+                    new OA\Property(property: 'pic_password_confirmation', type: 'string', format: 'password', nullable: true, example: 'Password123!'),
+                ]
+            )
+        ),
+        responses: [
+            new OA\Response(
+                response: 201,
+                description: 'Perusahaan berhasil didaftarkan',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'success', type: 'boolean', example: true),
+                        new OA\Property(property: 'message', type: 'string', example: 'Perusahaan berhasil didaftarkan.'),
+                        new OA\Property(
+                            property: 'data',
+                            type: 'object',
+                            properties: [
+                                new OA\Property(property: 'id', type: 'integer', example: 20),
+                                new OA\Property(property: 'name', type: 'string', example: 'PT. Maju Bersama Sentosa'),
+                                new OA\Property(property: 'email', type: 'string', format: 'email', example: 'contact@majubersamasentosa.co.id'),
+                                new OA\Property(property: 'phone_number', type: 'string', nullable: true, example: '6281234567890'),
+                                new OA\Property(property: 'address', type: 'string', nullable: true, example: 'Jl. Prof. Soedarto, Semarang'),
+                                new OA\Property(property: 'client_type', type: 'string', example: 'EXTERNAL'),
+                                new OA\Property(property: 'role', type: 'string', example: 'klien'),
+                            ]
+                        ),
+                    ]
+                )
+            ),
+            new OA\Response(response: 401, description: 'Unauthenticated'),
+            new OA\Response(response: 403, description: 'Forbidden (hanya pengurus_tefa)'),
+            new OA\Response(response: 422, description: 'Validasi gagal'),
+        ]
+    )]
     public function registerCompany(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -190,6 +246,41 @@ final class UserController extends Controller
         });
     }
 
+    #[OA\Get(
+        path: '/companies',
+        summary: 'List semua perusahaan klien (Pengurus TeFa)',
+        description: 'Mengambil daftar seluruh profil perusahaan klien yang terdaftar.',
+        security: [['bearerAuth' => []]],
+        tags: ['Users'],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Daftar perusahaan berhasil diambil',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'success', type: 'boolean', example: true),
+                        new OA\Property(property: 'message', type: 'string', example: 'Companies retrieved successfully'),
+                        new OA\Property(
+                            property: 'data',
+                            type: 'array',
+                            items: new OA\Items(
+                                properties: [
+                                    new OA\Property(property: 'id', type: 'integer', example: 1),
+                                    new OA\Property(property: 'user_id', type: 'integer', example: 20),
+                                    new OA\Property(property: 'name', type: 'string', example: 'PT. Maju Bersama Sentosa'),
+                                    new OA\Property(property: 'email', type: 'string', format: 'email', nullable: true, example: 'contact@majubersamasentosa.co.id'),
+                                    new OA\Property(property: 'address', type: 'string', nullable: true, example: 'Jl. Prof. Soedarto, Semarang'),
+                                    new OA\Property(property: 'client_type', type: 'string', example: 'EXTERNAL'),
+                                ]
+                            )
+                        ),
+                    ]
+                )
+            ),
+            new OA\Response(response: 401, description: 'Unauthenticated'),
+            new OA\Response(response: 403, description: 'Forbidden (hanya pengurus_tefa)'),
+        ]
+    )]
     public function listCompanies(): JsonResponse
     {
         $companies = ClientProfile::with('user:id,name,email')
@@ -209,6 +300,56 @@ final class UserController extends Controller
         );
     }
 
+    #[OA\Post(
+        path: '/users/pic',
+        summary: 'Daftarkan PIC untuk perusahaan klien (Pengurus TeFa)',
+        description: 'Menambahkan user PIC (Person In Charge) baru dengan role klien dan menautkannya ke profil perusahaan klien.',
+        security: [['bearerAuth' => []]],
+        tags: ['Users'],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                required: ['client_profile_id', 'name', 'email', 'password', 'password_confirmation'],
+                properties: [
+                    new OA\Property(property: 'client_profile_id', type: 'integer', example: 1),
+                    new OA\Property(property: 'name', type: 'string', maxLength: 100, example: 'Budi Santoso'),
+                    new OA\Property(property: 'email', type: 'string', format: 'email', example: 'budi@majubersamasentosa.co.id'),
+                    new OA\Property(property: 'phone_number', type: 'string', maxLength: 20, nullable: true, example: '6289876543210'),
+                    new OA\Property(property: 'position', type: 'string', maxLength: 100, nullable: true, example: 'IT Manager'),
+                    new OA\Property(property: 'password', type: 'string', format: 'password', minLength: 8, example: 'password123'),
+                    new OA\Property(property: 'password_confirmation', type: 'string', format: 'password', example: 'password123'),
+                ]
+            )
+        ),
+        responses: [
+            new OA\Response(
+                response: 201,
+                description: 'PIC berhasil didaftarkan',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'success', type: 'boolean', example: true),
+                        new OA\Property(property: 'message', type: 'string', example: 'PIC berhasil didaftarkan.'),
+                        new OA\Property(
+                            property: 'data',
+                            type: 'object',
+                            properties: [
+                                new OA\Property(property: 'id', type: 'integer', example: 25),
+                                new OA\Property(property: 'client_pic_id', type: 'integer', example: 3),
+                                new OA\Property(property: 'client_profile_id', type: 'integer', example: 1),
+                                new OA\Property(property: 'name', type: 'string', example: 'Budi Santoso'),
+                                new OA\Property(property: 'email', type: 'string', format: 'email', example: 'budi@majubersamasentosa.co.id'),
+                                new OA\Property(property: 'phone_number', type: 'string', nullable: true, example: '6289876543210'),
+                                new OA\Property(property: 'position', type: 'string', example: 'IT Manager'),
+                            ]
+                        ),
+                    ]
+                )
+            ),
+            new OA\Response(response: 401, description: 'Unauthenticated'),
+            new OA\Response(response: 403, description: 'Forbidden (hanya pengurus_tefa)'),
+            new OA\Response(response: 422, description: 'Validasi gagal'),
+        ]
+    )]
     public function registerPic(Request $request): JsonResponse
     {
         $validated = $request->validate([
