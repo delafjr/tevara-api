@@ -84,32 +84,43 @@ final class UatController extends Controller
             ->latest('updated_at')
             ->get();
 
-        $data = $proposals->map(function (Proposal $proposal) {
-            $uat = $proposal->uatResult;
-            $companyName = $proposal->client_company_name;
-            $taskProgress = round((float) ($proposal->tasks()->avg('progress_percentage') ?? 0), 1);
+        $data = $proposals
+            ->filter(function (Proposal $proposal) {
+                $statusName = strtolower($proposal->status?->name ?? '');
+                $taskProgress = round((float) ($proposal->tasks()->avg('progress_percentage') ?? 0), 1);
+                $overallProgress = (float) ($proposal->overall_progress ?? 0);
 
-            return [
-                'id'                  => $proposal->id,
-                'proposal_code'       => $proposal->proposal_code,
-                'title'               => $proposal->title,
-                'client'              => [
-                    'name'         => $proposal->client?->name ?? '—',
-                    'company_name' => $companyName,
-                ],
-                'client_name'         => $companyName,
-                'client_company_name' => $companyName,
-                'task_progress'       => $taskProgress,
-                'can_set_testing'     => ($taskProgress >= 100.0),
-                'status_id'           => $proposal->status_id,
-                'status'              => [
-                    'id'   => $proposal->status?->id,
-                    'name' => $proposal->status?->name ?? '—',
-                ],
-                'status_name'         => $proposal->status?->name ?? '—',
-                'uat'                 => $uat ? $this->formatUat($uat) : null,
-            ];
-        })->values();
+                // Proyek layak UAT jika sudah masuk tahap testing/handover/completed atau progres telah mencapai 100%
+                return in_array($statusName, ['testing', 'handover', 'completed'], true)
+                    || $taskProgress >= 100.0
+                    || $overallProgress >= 100.0;
+            })
+            ->map(function (Proposal $proposal) {
+                $uat = $proposal->uatResult;
+                $companyName = $proposal->client_company_name;
+                $taskProgress = round((float) ($proposal->tasks()->avg('progress_percentage') ?? 0), 1);
+
+                return [
+                    'id'                  => $proposal->id,
+                    'proposal_code'       => $proposal->proposal_code,
+                    'title'               => $proposal->title,
+                    'client'              => [
+                        'name'         => $proposal->client?->name ?? '—',
+                        'company_name' => $companyName,
+                    ],
+                    'client_name'         => $companyName,
+                    'client_company_name' => $companyName,
+                    'task_progress'       => $taskProgress,
+                    'can_set_testing'     => ($taskProgress >= 100.0),
+                    'status_id'           => $proposal->status_id,
+                    'status'              => [
+                        'id'   => $proposal->status?->id,
+                        'name' => $proposal->status?->name ?? '—',
+                    ],
+                    'status_name'         => $proposal->status?->name ?? '—',
+                    'uat'                 => $uat ? $this->formatUat($uat) : null,
+                ];
+            })->values();
 
         return $this->ok('Daftar proyek UAT', $data);
     }
@@ -627,7 +638,10 @@ final class UatController extends Controller
             'corrections.*.item_id' => ['required', 'integer', 'distinct'],
             'corrections.*.note' => ['required', 'string', 'max:5000'],
             'corrections.*.assigned_student_id' => ['required', 'integer', 'exists:users,id'],
-            'corrections.*.due_date' => ['nullable', 'date'],
+            'corrections.*.due_date' => ['required', 'date', 'after_or_equal:today'],
+        ], [
+            'corrections.*.due_date.required' => 'Tenggat waktu (deadline) task perbaikan wajib diisi.',
+            'corrections.*.due_date.after_or_equal' => 'Deadline task tidak boleh kurang dari hari ini.',
         ]);
 
         if ($data['decision'] === 'APPROVED'
@@ -701,6 +715,9 @@ final class UatController extends Controller
                     'code' => $proposal->proposal_code,
                 ], (int) $proposal->id);
             }
+
+            // Hitung ulang overall progress proposal setelah penambahan task baru
+            $proposal->syncOverallProgress();
 
             return $uat->load(['items.tasks.projectTeam.user', 'reviewer']);
         });
@@ -966,6 +983,20 @@ final class UatController extends Controller
             'note'       => 'Proyek masuk tahap pengujian UAT (Testing)',
             'changed_by' => $user->id,
         ]);
+
+        // Push notifikasi ke klien bahwa proyek siap diuji (atau diuji ulang)
+        $latestUat = UatResult::where('proposal_id', $proposal->id)->latest('id')->first();
+        if ($latestUat && $latestUat->review_status === 'READY_FOR_RETEST') {
+            $this->notifications->notifyClient($proposal, 'uat.retest_ready', [
+                'code'  => $proposal->proposal_code,
+                'title' => $proposal->title,
+            ]);
+        } else {
+            $this->notifications->notifyClient($proposal, 'uat.retest_ready', [
+                'code'  => $proposal->proposal_code,
+                'title' => $proposal->title,
+            ]);
+        }
 
         return $this->ok('Status proyek berhasil diperbarui ke Testing.', [
             'id'        => $proposal->id,

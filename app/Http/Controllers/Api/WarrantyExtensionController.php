@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Payment;
+use App\Models\ProjectMaintenance;
 use App\Models\Proposal;
 use App\Models\WarrantyExtensionRequest;
 use App\Services\NotificationService;
@@ -57,23 +59,22 @@ final class WarrantyExtensionController extends Controller
 
         $validated = $request->validate([
             'type'   => ['required', 'in:warranty,maintenance'],
-            'months' => ['required', 'integer', 'in:1,3,6,12'],
+            'months' => ['required', 'integer', 'in:1,3,6,12,24,36'],
             'notes'  => ['nullable', 'string', 'max:1000'],
         ]);
 
-        // source_code hanya boleh warranty
-        if ($proposal->delivery_type === 'source_code' && $validated['type'] === 'maintenance') {
-            return $this->error('Proyek dengan skema penyerahan source code hanya dapat mengajukan perpanjangan garansi, bukan maintenance.', 422);
+        if ($validated['type'] === 'warranty') {
+            return $this->error('Garansi cacat bawaan bersifat tetap dan tidak dapat diperpanjang. Silakan ajukan layanan maintenance.', 422);
         }
 
-        // Tolak jika masih ada request pending untuk tipe yang sama
+        // Tolak jika masih ada request aktif (pending/offered/waiting_payment) untuk tipe yang sama
         $hasPending = WarrantyExtensionRequest::where('proposal_id', $proposal->id)
             ->where('type', $validated['type'])
-            ->where('status', 'pending')
+            ->whereIn('status', ['pending', 'offered', 'waiting_payment'])
             ->exists();
 
         if ($hasPending) {
-            return $this->error('Masih ada permintaan perpanjangan ' . $validated['type'] . ' yang menggantung. Tunggu keputusan Pengurus TeFa.', 422);
+            return $this->error('Masih ada permintaan perpanjangan yang sedang diproses atau menunggu persetujuan/pembayaran.', 422);
         }
 
         $extensionReq = WarrantyExtensionRequest::create([
@@ -99,7 +100,7 @@ final class WarrantyExtensionController extends Controller
 
     /**
      * PATCH /proposals/{id}/warranty-extensions/{reqId}/review
-     * Pengurus TeFa: approve / reject.
+     * Pengurus TeFa: berikan penawaran harga & batas waktu bayar, atau tolak.
      */
     public function review(Request $request, int $id, int $reqId): JsonResponse
     {
@@ -111,44 +112,126 @@ final class WarrantyExtensionController extends Controller
         abort_unless($extensionReq->status === 'pending', 422, 'Permintaan ini sudah diproses sebelumnya.');
 
         $validated = $request->validate([
-            'decision'       => ['required', 'in:approved,rejected'],
-            'reviewer_notes' => ['nullable', 'string', 'max:1000'],
+            'decision'               => ['required', 'in:approved,rejected'],
+            'price'                  => ['nullable', 'numeric', 'min:0'],
+            'payment_deadline_hours' => ['nullable', 'integer', 'min:1', 'max:720'],
+            'reviewer_notes'         => ['nullable', 'string', 'max:1000'],
         ]);
 
-        DB::transaction(function () use ($extensionReq, $validated, $request, $proposal) {
-            $extensionReq->status         = $validated['decision'];
-            $extensionReq->reviewer_notes = $validated['reviewer_notes'] ?? null;
-            $extensionReq->reviewed_by    = $request->user()->id;
-            $extensionReq->reviewed_at    = now();
-            $extensionReq->save();
-
-            if ($validated['decision'] === 'approved') {
-                // Update proposal: extend warranty or set maintenance end date
-                $this->applyExtension($proposal, $extensionReq->type, $extensionReq->months);
-            }
-        });
-
-        $typeLabel = $extensionReq->type === 'warranty' ? 'garansi' : 'maintenance';
-        $code      = $proposal->project_code ?? $proposal->proposal_code;
+        $code = $proposal->project_code ?? $proposal->proposal_code;
 
         if ($validated['decision'] === 'approved') {
-            $endDate = $extensionReq->type === 'warranty'
-                ? $proposal->fresh()->warranty_end_date?->translatedFormat('d M Y')
-                : 'diperbarui';
+            $price = (float) ($validated['price'] ?? 0);
+            $hours = (int) ($validated['payment_deadline_hours'] ?? 24);
+            $deadline = now()->addHours($hours);
 
-            $this->notifications->notifyClient($proposal, 'maintenance.extension_approved', [
-                'type'     => $typeLabel,
+            $extensionReq->forceFill([
+                'status'           => 'offered',
+                'price'            => $price,
+                'payment_deadline' => $deadline,
+                'reviewer_notes'   => $validated['reviewer_notes'] ?? null,
+                'reviewed_by'      => $request->user()->id,
+                'reviewed_at'      => now(),
+            ])->save();
+
+            $this->notifications->notifyClient($proposal, 'maintenance.extension_offered', [
+                'type'     => 'maintenance',
+                'months'   => $extensionReq->months,
+                'price'    => number_format($price, 0, ',', '.'),
+                'deadline' => $deadline->translatedFormat('d M Y H:i'),
                 'code'     => $code,
-                'end_date' => $endDate ?? '-',
             ]);
-        } else {
-            $this->notifications->notifyClient($proposal, 'maintenance.extension_rejected', [
-                'type' => $typeLabel,
-                'code' => $code,
-            ]);
+
+            return $this->ok('Penawaran harga berhasil dikirim ke klien.', $extensionReq->fresh(['requester:id,name', 'reviewer:id,name']));
         }
 
-        return $this->ok('Permintaan perpanjangan telah ' . ($validated['decision'] === 'approved' ? 'disetujui' : 'ditolak') . '.', $extensionReq->fresh(['requester:id,name', 'reviewer:id,name']));
+        $extensionReq->forceFill([
+            'status'         => 'rejected',
+            'reviewer_notes' => $validated['reviewer_notes'] ?? null,
+            'reviewed_by'    => $request->user()->id,
+            'reviewed_at'    => now(),
+        ])->save();
+
+        $this->notifications->notifyClient($proposal, 'maintenance.extension_rejected', [
+            'type' => 'maintenance',
+            'code' => $code,
+        ]);
+
+        return $this->ok('Permintaan perpanjangan telah ditolak.', $extensionReq->fresh(['requester:id,name', 'reviewer:id,name']));
+    }
+
+    /**
+     * PATCH /proposals/{id}/warranty-extensions/{reqId}/respond
+     * Klien menyetujui penawaran harga (terbit tagihan) atau menolak.
+     */
+    public function respond(Request $request, int $id, int $reqId): JsonResponse
+    {
+        abort_unless($request->user()->hasRole('klien'), 403, 'Hanya klien yang dapat merespons penawaran.');
+
+        $proposal = Proposal::findOrFail($id);
+        abort_unless($proposal->client_id === $request->user()->id, 403, 'Akses ditolak.');
+
+        $extensionReq = WarrantyExtensionRequest::where('proposal_id', $proposal->id)->findOrFail($reqId);
+        abort_unless($extensionReq->status === 'offered', 422, 'Permintaan ini belum memiliki penawaran harga aktif.');
+
+        if ($extensionReq->payment_deadline && $extensionReq->payment_deadline->isPast()) {
+            return $this->error('Batas waktu pembayaran penawaran telah kadaluarsa. Silakan ajukan perpanjangan baru.', 422);
+        }
+
+        $validated = $request->validate([
+            'response' => ['required', 'in:accept,reject'],
+        ]);
+
+        $code = $proposal->project_code ?? $proposal->proposal_code;
+
+        if ($validated['response'] === 'reject') {
+            $extensionReq->update(['status' => 'rejected']);
+            $this->notifications->notifyRole('pengurus_tefa', 'maintenance.extension_declined', [
+                'client' => $request->user()->name,
+                'code'   => $code,
+            ], $proposal->id);
+
+            return $this->ok('Penawaran perpanjangan maintenance telah ditolak.', $extensionReq);
+        }
+
+        // Klien accept -> Generate termin payment baru bertipe maintenance
+        $payment = DB::transaction(function () use ($proposal, $extensionReq) {
+            $maxSeq = Payment::where('proposal_id', $proposal->id)->max('term_sequence') ?? 0;
+            $nextSeq = $maxSeq + 1;
+
+            $year = date('Y');
+            $count = Payment::count() + 1;
+            $invoiceNumber = sprintf('INV/%s/%06d', $year, $count);
+
+            $payment = Payment::create([
+                'proposal_id'   => $proposal->id,
+                'term_sequence' => $nextSeq,
+                'payment_type'  => 'maintenance',
+                'description'   => "Perpanjangan Layanan Maintenance {$extensionReq->months} Bulan",
+                'amount'        => $extensionReq->price ?? 0,
+                'due_date'      => $extensionReq->payment_deadline?->toDateString(),
+                'invoice_number'=> $invoiceNumber,
+                'status'        => 'PENDING',
+            ]);
+
+            $extensionReq->update([
+                'status'     => 'waiting_payment',
+                'payment_id' => $payment->id,
+            ]);
+
+            return $payment;
+        });
+
+        $this->notifications->notifyRole('pengurus_tefa', 'maintenance.extension_accepted', [
+            'client' => $request->user()->name,
+            'code'   => $code,
+            'amount' => number_format((float) ($extensionReq->price ?? 0), 0, ',', '.'),
+        ], $proposal->id);
+
+        return $this->ok('Penawaran disetujui. Tagihan telah diterbitkan ke menu Tagihan & Pembayaran.', [
+            'extension' => $extensionReq->fresh(['payment']),
+            'payment'   => $payment,
+        ]);
     }
 
     /**
@@ -176,20 +259,50 @@ final class WarrantyExtensionController extends Controller
 
         if ($type === 'warranty') {
             $baseDate = $proposal->warranty_end_date && $proposal->warranty_end_date->isFuture()
-                ? $proposal->warranty_end_date
+                ? $proposal->warranty_end_date->copy()
                 : Carbon::today();
-            $proposal->warranty_end_date = $baseDate->addMonths($months);
+            $newEnd = $baseDate->copy()->addMonthsNoOverflow($months);
+            $proposal->warranty_end_date = $newEnd;
             $proposal->has_warranty      = true;
+            $proposal->warranty_months   = (int) ($proposal->warranty_months ?? 0) + $months;
             $proposal->save();
+
+            ProjectMaintenance::create([
+                'proposal_id'     => $proposal->id,
+                'type'            => 'warranty',
+                'duration_months' => $months,
+                'start_date'      => $baseDate->toDateString(),
+                'end_date'        => $newEnd->toDateString(),
+                'status'          => 'active',
+                'notes'           => 'Perpanjangan garansi cacat produk disetujui Pengurus TeFa',
+            ]);
         }
-        // type=maintenance: untuk tefa_managed, kita perpanjang warranty_end_date juga
-        // karena tefa_managed = TEVARA yang manage, warranty mencakup maintenance
+
         if ($type === 'maintenance') {
-            $baseDate = $proposal->warranty_end_date && $proposal->warranty_end_date->isFuture()
-                ? $proposal->warranty_end_date
+            $latestMaintenance = ProjectMaintenance::where('proposal_id', $proposal->id)
+                ->where('type', 'maintenance')
+                ->where('status', 'active')
+                ->whereNotNull('end_date')
+                ->orderByDesc('end_date')
+                ->first();
+
+            $baseDate = $latestMaintenance && $latestMaintenance->end_date && $latestMaintenance->end_date->isFuture()
+                ? $latestMaintenance->end_date->copy()
                 : Carbon::today();
-            $proposal->warranty_end_date = $baseDate->addMonths($months);
-            $proposal->has_warranty      = true;
+
+            $newEnd = $baseDate->copy()->addMonthsNoOverflow($months);
+
+            ProjectMaintenance::create([
+                'proposal_id'     => $proposal->id,
+                'type'            => 'maintenance',
+                'duration_months' => $months,
+                'start_date'      => $baseDate->toDateString(),
+                'end_date'        => $newEnd->toDateString(),
+                'status'          => 'active',
+                'notes'           => 'Perpanjangan layanan maintenance disetujui Pengurus TeFa',
+            ]);
+
+            $proposal->maintenance_months = (int) ($proposal->maintenance_months ?? 0) + $months;
             $proposal->save();
         }
     }
@@ -198,8 +311,19 @@ final class WarrantyExtensionController extends Controller
     {
         $today      = Carbon::today();
         $warrantyEnd = $p->warranty_end_date;
-        $isActive   = $p->has_warranty && $warrantyEnd && $warrantyEnd->gte($today);
-        $daysLeft   = $warrantyEnd ? $today->diffInDays($warrantyEnd, false) : null;
+        $isWarrantyActive = $p->has_warranty && $warrantyEnd && $warrantyEnd->gte($today);
+
+        // Cari active paid maintenance jika ada
+        $activeMaintenance = $p->projectMaintenances
+            ->where('type', 'maintenance')
+            ->where('status', 'active')
+            ->filter(fn ($m) => $m->end_date && Carbon::parse($m->end_date)->gte($today))
+            ->sortByDesc('end_date')
+            ->first();
+
+        $isActive = $isWarrantyActive || !empty($activeMaintenance);
+        $effectiveEndDate = $activeMaintenance?->end_date ?? $warrantyEnd;
+        $daysLeft = $effectiveEndDate ? $today->diffInDays($effectiveEndDate, false) : null;
 
         return [
             'id'                   => $p->id,
@@ -214,6 +338,8 @@ final class WarrantyExtensionController extends Controller
             'warranty_end_date'    => $warrantyEnd?->toDateString(),
             'warranty_active'      => $isActive,
             'warranty_days_left'   => $daysLeft,
+            'has_active_maintenance' => !empty($activeMaintenance),
+            'maintenance_end_date' => $activeMaintenance?->end_date?->toDateString(),
             'maintenance_tickets_count' => $p->maintenance_tickets_count,
             'client'               => $p->client ? ['id' => $p->client->id, 'name' => $p->client->name, 'email' => $p->client->email] : null,
             'status'               => $p->status ? ['id' => $p->status->id, 'name' => $p->status->name] : null,

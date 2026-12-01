@@ -59,7 +59,16 @@ class ProposalObserver
 
     public function updated(Proposal $proposal)
     {
-        if ($proposal->wasChanged('status_id')) {
+        if (! $proposal->wasChanged('status_id')) {
+            return;
+        }
+
+        $statusName = strtolower($proposal->status?->name ?? '');
+
+        // Saat proyek selesai / serah terima, overall progress disinkronkan.
+        // Untuk status lain (mis. reaktivasi ke Active karena modul tambahan),
+        // progress sengaja diturunkan oleh alur modul dan tidak boleh ditimpa.
+        if (in_array($statusName, ['completed', 'handover'], true)) {
             $proposal->syncOverallProgress();
         }
     }
