@@ -6,6 +6,7 @@ namespace App\Observers;
 
 use App\Models\Proposal;
 use App\Models\Task;
+use App\Services\NotificationService;
 
 class TaskObserver
 {
@@ -36,6 +37,25 @@ class TaskObserver
         }
 
         $proposal = Proposal::with('status')->find($proposalId);
-        $proposal?->syncOverallProgress();
+
+        if (! $proposal) {
+            return;
+        }
+
+        $previous = (float) ($proposal->overall_progress ?? 0);
+        $current = $proposal->syncOverallProgress();
+
+        // Proyek (kembali) mencapai 100% — kirim notifikasi ke klien, PM, dan pengurus tefa.
+        if ($current >= 100 && $previous < 100) {
+            $vars = [
+                'code'  => $proposal->project_code ?? $proposal->proposal_code,
+                'title' => $proposal->title,
+            ];
+
+            $notif = app(NotificationService::class);
+            $notif->notifyClient($proposal, 'proposal.progress_completed', $vars);
+            $notif->notifyPm($proposal, 'proposal.progress_completed', $vars);
+            $notif->notifyRole('pengurus_tefa', 'proposal.progress_completed', $vars, (int) $proposal->id);
+        }
     }
 }

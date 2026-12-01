@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\MaintenanceTicketController;
 use App\Http\Controllers\Api\MasterDataController;
+use App\Http\Controllers\Api\ModuleController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\ProposalContractController;
@@ -154,6 +155,16 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::delete('proposals/{id}/team/{memberId}', [ProposalTeamController::class, 'destroy'])->whereNumber('id')->whereNumber('memberId');
         });
 
+        // ── F-XX: Post-Handover Module Addition Requests ──
+        Route::middleware('role:klien')->group(function () {
+            Route::post('proposals/{id}/modules', [ModuleController::class, 'store'])->whereNumber('id');
+        });
+
+        Route::middleware('role:pengurus_tefa|klien')->group(function () {
+            Route::get('proposals/{id}/modules', [ModuleController::class, 'index'])->whereNumber('id');
+            Route::patch('proposals/{id}/modules/{moduleId}/review', [ModuleController::class, 'review'])->whereNumber('id')->whereNumber('moduleId');
+        });
+
         // ── F-05: Tasks & Progress Report ───────────────
         Route::middleware('role:pengurus_tefa|dosen|mahasiswa')->group(function () {
             Route::get('proposals/{id}/tasks', [TaskController::class, 'index'])->whereNumber('id');
@@ -194,7 +205,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::put('proposals/{id}/uat', [UatController::class, 'update'])->whereNumber('id');
         });
 
-        Route::middleware('role:pengurus_tefa')->patch('proposals/{id}/uat/{uatId}/review', [UatController::class, 'review'])
+        Route::middleware('role:dosen|pengurus_tefa')->patch('proposals/{id}/uat/{uatId}/review', [UatController::class, 'review'])
             ->whereNumber('id')
             ->whereNumber('uatId');
 
@@ -225,6 +236,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::middleware('role:klien|pengurus_tefa')->group(function () {
             Route::get('proposals/{id}/warranty-extensions', [WarrantyExtensionController::class, 'index'])->whereNumber('id');
             Route::post('proposals/{id}/warranty-extensions', [WarrantyExtensionController::class, 'store'])->whereNumber('id');
+        });
+        Route::middleware('role:klien')->group(function () {
+            Route::patch('proposals/{id}/warranty-extensions/{reqId}/respond', [WarrantyExtensionController::class, 'respond'])->whereNumber('id')->whereNumber('reqId');
         });
         Route::middleware('role:pengurus_tefa')->group(function () {
             Route::patch('proposals/{id}/warranty-extensions/{reqId}/review', [WarrantyExtensionController::class, 'review'])->whereNumber('id')->whereNumber('reqId');
