@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\ProjectMaintenance;
 use App\Models\Proposal;
 use App\Models\ProposalStatus;
 use App\Models\UatResult;
+use App\Services\CloudinaryService;
 use App\Services\NotificationService;
 use App\Traits\ApiResponse;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -24,7 +27,10 @@ final class ProposalHandoverController extends Controller
 {
     use ApiResponse;
 
-    public function __construct(private readonly NotificationService $notifications) {}
+    public function __construct(
+        private readonly NotificationService $notifications,
+        private readonly CloudinaryService $cloudinary,
+    ) {}
 
     #[OA\Get(
         path: '/proposals/handover',
@@ -195,8 +201,7 @@ final class ProposalHandoverController extends Controller
         ];
 
         $rules['repository_url'] = ['nullable', 'url', 'max:255'];
-        $rules['access_email'] = ['nullable', 'string', 'max:255'];
-        $rules['access_password'] = ['nullable', 'string', 'max:255'];
+        $rules['maintenance_warranty_months'] = ['nullable', 'integer', 'min:0'];
 
         if ($isSourceCode) {
             $rules['app_url'] = ['nullable', 'url', 'max:255'];
@@ -222,13 +227,26 @@ final class ProposalHandoverController extends Controller
         }
 
         $wasPrepared = filled($proposal->bast_number);
-        $newDocumentationPath = $request->file('documentation_file')?->store('handover-documents', 'public');
-        $oldDocumentationPath = $proposal->documentation_url;
-        $newUserManualPath = $request->file('user_manual_file')?->store('handover-manuals', 'public');
-        $oldUserManualFilePath = $proposal->user_manual_file_url;
+        $newDocumentationUrl = null;
+        if ($request->hasFile('documentation_file')) {
+            $newDocumentationUrl = $this->cloudinary->uploadRawFile(
+                $request->file('documentation_file'),
+                CloudinaryService::FOLDER_BAST_DOKUMENTASI,
+                'documentation_file'
+            );
+        }
+
+        $newUserManualFileUrl = null;
+        if ($request->hasFile('user_manual_file')) {
+            $newUserManualFileUrl = $this->cloudinary->uploadRawFile(
+                $request->file('user_manual_file'),
+                CloudinaryService::FOLDER_BAST_PANDUAN,
+                'user_manual_file'
+            );
+        }
 
         try {
-            $preparedProposal = DB::transaction(function () use ($proposal, $validated, $newDocumentationPath, $newUserManualPath) {
+            $preparedProposal = DB::transaction(function () use ($proposal, $validated, $newDocumentationUrl, $newUserManualFileUrl, $isSourceCode) {
                 $lockedProposal = Proposal::query()->lockForUpdate()->findOrFail($proposal->id);
                 $this->assertUatSignedAndPassed($lockedProposal);
 
@@ -248,21 +266,27 @@ final class ProposalHandoverController extends Controller
                     $sequence = (int) $matches[1] + 1;
                 }
 
+                $warrantyMonths = array_key_exists('maintenance_warranty_months', $validated)
+                    ? (int) $validated['maintenance_warranty_months']
+                    : ($lockedProposal->warranty_months ?? 3);
+
                 $lockedProposal->forceFill([
                     'bast_number'          => $lockedProposal->bast_number ?: $prefix.str_pad((string) $sequence, 3, '0', STR_PAD_LEFT),
-                    'repository_url'       => $validated['repository_url'] ?? null,
+                    'repository_url'       => $isSourceCode ? ($validated['repository_url'] ?? null) : null,
                     'app_url'              => $validated['app_url'] ?? null,
-                    'access_email'         => $validated['access_email'] ?? null,
-                    'access_password'      => $validated['access_password'] ?? null,
-                    'documentation_url'    => $newDocumentationPath ?? $lockedProposal->documentation_url,
+                    'access_email'         => null,
+                    'access_password'      => null,
+                    'documentation_url'    => $newDocumentationUrl ?? $lockedProposal->documentation_url,
                     'user_manual_url'      => array_key_exists('user_manual_url', $validated) ? $validated['user_manual_url'] : $lockedProposal->user_manual_url,
-                    'user_manual_file_url' => $newUserManualPath ?? $lockedProposal->user_manual_file_url,
+                    'user_manual_file_url' => $newUserManualFileUrl ?? $lockedProposal->user_manual_file_url,
                     'handover_notes'       => $validated['handover_notes'] ?? null,
                     'handover_deliverables'=> $validated['handover_deliverables'],
                     'handover_date'        => null,
                     'client_signoff_name'  => null,
                     'client_approved'      => false,
                     'bast_approved_at'     => null,
+                    'has_warranty'         => $warrantyMonths > 0,
+                    'warranty_months'      => $warrantyMonths,
                     'warranty_start_date'  => null,
                     'warranty_end_date'    => null,
                 ])->save();
@@ -270,33 +294,33 @@ final class ProposalHandoverController extends Controller
                 return $lockedProposal->fresh(['status']);
             });
         } catch (\Throwable $exception) {
-            if ($newDocumentationPath) {
-                Storage::disk('public')->delete($newDocumentationPath);
+            if ($newDocumentationUrl) {
+                $this->cloudinary->delete($newDocumentationUrl);
             }
-            if ($newUserManualPath) {
-                Storage::disk('public')->delete($newUserManualPath);
+            if ($newUserManualFileUrl) {
+                $this->cloudinary->delete($newUserManualFileUrl);
             }
 
             throw $exception;
         }
 
         if (! $preparedProposal) {
-            if ($newDocumentationPath) {
-                Storage::disk('public')->delete($newDocumentationPath);
+            if ($newDocumentationUrl) {
+                $this->cloudinary->delete($newDocumentationUrl);
             }
-            if ($newUserManualPath) {
-                Storage::disk('public')->delete($newUserManualPath);
+            if ($newUserManualFileUrl) {
+                $this->cloudinary->delete($newUserManualFileUrl);
             }
 
             return $this->error('BAST yang sudah disetujui klien tidak dapat diubah.', 409);
         }
 
-        if ($newDocumentationPath && $oldDocumentationPath && $oldDocumentationPath !== $newDocumentationPath) {
-            Storage::disk('public')->delete($oldDocumentationPath);
+        if ($newDocumentationUrl && $proposal->documentation_url && $proposal->documentation_url !== $newDocumentationUrl) {
+            $this->cloudinary->delete($proposal->documentation_url);
         }
 
-        if ($newUserManualPath && $oldUserManualFilePath && $oldUserManualFilePath !== $newUserManualPath) {
-            Storage::disk('public')->delete($oldUserManualFilePath);
+        if ($newUserManualFileUrl && $proposal->user_manual_file_url && $proposal->user_manual_file_url !== $newUserManualFileUrl) {
+            $this->cloudinary->delete($proposal->user_manual_file_url);
         }
 
         if (! $wasPrepared) {
@@ -371,9 +395,9 @@ final class ProposalHandoverController extends Controller
         // Logika kalkulasi tanggal mulai garansi: tanggal_serah_terima + 1 hari (addDay())
         $maintenanceStartDate = $handoverDate->copy()->addDay();
 
-        $documentPath = null;
+        $documentUrl = null;
         try {
-            $approvedProposal = DB::transaction(function () use ($proposal, $validated, $request, $handoverDate, $maintenanceStartDate, &$documentPath) {
+            $approvedProposal = DB::transaction(function () use ($proposal, $validated, $request, $handoverDate, $maintenanceStartDate, &$documentUrl) {
                 $lockedProposal = Proposal::query()->lockForUpdate()->findOrFail($proposal->id);
                 if ($lockedProposal->client_approved) {
                     return null;
@@ -410,14 +434,47 @@ final class ProposalHandoverController extends Controller
                     'warranty_end_date'   => $warrantyEndDate,
                 ])->save();
 
+                if ($lockedProposal->has_warranty && $lockedProposal->warranty_months > 0) {
+                    ProjectMaintenance::updateOrCreate(
+                        ['proposal_id' => $lockedProposal->id, 'type' => 'warranty'],
+                        [
+                            'duration_months' => $lockedProposal->warranty_months,
+                            'start_date'      => $maintenanceStartDate->toDateString(),
+                            'end_date'        => $warrantyEndDate,
+                            'status'          => 'active',
+                            'notes'           => 'Garansi cacat produk bawaan BAST aktif',
+                        ]
+                    );
+                }
+
+                if ($lockedProposal->maintenance_months > 0) {
+                    ProjectMaintenance::updateOrCreate(
+                        ['proposal_id' => $lockedProposal->id, 'type' => 'maintenance'],
+                        [
+                            'duration_months' => $lockedProposal->maintenance_months,
+                            'start_date'      => $maintenanceStartDate->toDateString(),
+                            'end_date'        => $maintenanceStartDate->copy()->addMonthsNoOverflow($lockedProposal->maintenance_months)->toDateString(),
+                            'status'          => 'active',
+                            'notes'           => 'Layanan pemeliharaan sistem berkala aktif',
+                        ]
+                    );
+                }
+
                 $lockedProposal->load(['status', 'client.clientPic.clientProfile.user', 'client.clientProfile.user']);
                 $safeNumber = preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $lockedProposal->bast_number);
-                $documentPath = 'bast-documents/'.$safeNumber.'.pdf';
                 $pdf = Pdf::loadView('documents.bast', ['proposal' => $lockedProposal])->output();
-                if (! Storage::disk('public')->put($documentPath, $pdf)) {
-                    throw new RuntimeException('PDF BAST gagal disimpan.');
-                }
-                $lockedProposal->forceFill(['bast_document_url' => $documentPath])->save();
+
+                // Simpan secara lokal agar unduhan instan tanpa delay jaringan eksternal
+                $localPath = 'bast/generate-bast/' . $safeNumber . '.pdf';
+                Storage::disk('public')->put($localPath, $pdf);
+
+                $documentUrl = $this->cloudinary->uploadRawContent(
+                    $pdf,
+                    $safeNumber.'.pdf',
+                    CloudinaryService::FOLDER_BAST_GENERATE,
+                    $safeNumber.'.pdf'
+                );
+                $lockedProposal->forceFill(['bast_document_url' => $documentUrl])->save();
 
                 $lockedProposal->statusHistories()->create([
                     'status_id'  => $completedStatusId,
@@ -428,8 +485,8 @@ final class ProposalHandoverController extends Controller
                 return $lockedProposal->fresh(['status']);
             });
         } catch (\Throwable $exception) {
-            if ($documentPath) {
-                Storage::disk('public')->delete($documentPath);
+            if ($documentUrl) {
+                $this->cloudinary->delete($documentUrl);
             }
 
             throw $exception;
@@ -460,7 +517,7 @@ final class ProposalHandoverController extends Controller
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'))],
         responses: [new OA\Response(response: 200, description: 'Dokumentasi API')]
     )]
-    public function downloadDocumentation(Request $request, int|string $id): StreamedResponse
+    public function downloadDocumentation(Request $request, int|string $id): StreamedResponse|RedirectResponse
     {
         $proposal = Proposal::query()->findOrFail($id);
         if ($request->user()->hasRole('klien')) {
@@ -468,7 +525,13 @@ final class ProposalHandoverController extends Controller
         }
 
         $path = $proposal->documentation_url;
-        abort_unless($path && Storage::disk('public')->exists($path), 404, 'Dokumentasi BAST tidak ditemukan.');
+        abort_unless($path, 404, 'Dokumentasi BAST tidak ditemukan.');
+
+        if (filter_var($path, FILTER_VALIDATE_URL)) {
+            return redirect()->away($path);
+        }
+
+        abort_unless(Storage::disk('public')->exists($path), 404, 'Dokumentasi BAST tidak ditemukan.');
 
         return Storage::disk('public')->download($path);
     }
@@ -481,7 +544,7 @@ final class ProposalHandoverController extends Controller
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'))],
         responses: [new OA\Response(response: 200, description: 'File PDF panduan pengguna')]
     )]
-    public function downloadUserManual(Request $request, int|string $id): StreamedResponse
+    public function downloadUserManual(Request $request, int|string $id): StreamedResponse|RedirectResponse
     {
         $proposal = Proposal::query()->findOrFail($id);
         if ($request->user()->hasRole('klien')) {
@@ -489,11 +552,13 @@ final class ProposalHandoverController extends Controller
         }
 
         $path = $proposal->user_manual_file_url ?: $proposal->user_manual_url;
-        abort_unless(
-            $path && ! filter_var($path, FILTER_VALIDATE_URL) && Storage::disk('public')->exists($path),
-            404,
-            'File panduan pengguna tidak ditemukan.'
-        );
+        abort_unless($path, 404, 'File panduan pengguna tidak ditemukan.');
+
+        if (filter_var($path, FILTER_VALIDATE_URL)) {
+            return redirect()->away($path);
+        }
+
+        abort_unless(Storage::disk('public')->exists($path), 404, 'File panduan pengguna tidak ditemukan.');
 
         return Storage::disk('public')->download($path);
     }
@@ -506,21 +571,82 @@ final class ProposalHandoverController extends Controller
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'))],
         responses: [new OA\Response(response: 200, description: 'PDF BAST')]
     )]
-    public function downloadBast(Request $request, int|string $id): StreamedResponse
+    public function downloadBast(Request $request, int|string $id): StreamedResponse|RedirectResponse|\Symfony\Component\HttpFoundation\BinaryFileResponse
     {
         $proposal = Proposal::query()->findOrFail($id);
         if ($request->user()->hasRole('klien')) {
             $this->authorizeClient($proposal, $request);
         }
 
-        $path = $proposal->bast_document_url;
         abort_unless(
-            $proposal->client_approved && $path && Storage::disk('public')->exists($path),
+            $proposal->client_approved,
             404,
-            'PDF BAST belum tersedia.'
+            'BAST belum disetujui klien.'
         );
 
-        return Storage::disk('public')->download($path);
+        $safeNumber = preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $proposal->bast_number);
+        $downloadFilename = ($safeNumber ?: 'bast-' . $proposal->id) . '.pdf';
+        $localPath = 'bast/generate-bast/' . $safeNumber . '.pdf';
+
+        // 1. Prioritaskan file lokal bila sudah ada (cepat, tidak bergantung pada koneksi Cloudinary)
+        if (Storage::disk('public')->exists($localPath)) {
+            return Storage::disk('public')->download($localPath, $downloadFilename, [
+                'Content-Type' => 'application/pdf',
+            ]);
+        }
+
+        $path = $proposal->bast_document_url;
+
+        // 2. Jika tersimpan di Cloudinary raw download, stream dengan timeout cukup
+        if ($path && filter_var($path, FILTER_VALIDATE_URL) && str_contains($path, 'cloudinary.com')) {
+            $cloudName = config('services.cloudinary.cloud_name', env('CLOUDINARY_CLOUD_NAME'));
+            $apiKey    = config('services.cloudinary.api_key', env('CLOUDINARY_API_KEY'));
+            $apiSecret = config('services.cloudinary.api_secret', env('CLOUDINARY_API_SECRET'));
+
+            if (preg_match('#/bast/generate-bast/[^/?]+#', $path, $matches)) {
+                $publicId = ltrim($matches[0], '/');
+                $apiDownloadUrl = "https://api.cloudinary.com/v1_1/{$cloudName}/raw/download?public_id=" . urlencode($publicId) . "&type=upload";
+
+                return response()->streamDownload(function () use ($apiDownloadUrl, $apiKey, $apiSecret, $localPath) {
+                    $stream = fopen($apiDownloadUrl, 'r', false, stream_context_create([
+                        'http' => [
+                            'header' => 'Authorization: Basic ' . base64_encode("{$apiKey}:{$apiSecret}"),
+                            'timeout' => 60,
+                        ],
+                    ]));
+                    if ($stream) {
+                        // Sambil stream, simpan cache lokal untuk request berikutnya
+                        $content = stream_get_contents($stream);
+                        fclose($stream);
+                        if ($content !== false) {
+                            try {
+                                Storage::disk('public')->put($localPath, $content);
+                            } catch (\Throwable) {}
+                            echo $content;
+                        }
+                    }
+                }, $downloadFilename, [
+                    'Content-Type' => 'application/pdf',
+                    'Content-Disposition' => 'attachment; filename="' . $downloadFilename . '"',
+                ]);
+            }
+
+            return redirect()->away($path);
+        }
+
+        // 3. Fallback: generate on-the-fly jika file belum pernah disimpan
+        $proposal->load(['status', 'client.clientPic.clientProfile.user', 'client.clientProfile.user']);
+        $pdf = Pdf::loadView('documents.bast', ['proposal' => $proposal])->output();
+        try {
+            Storage::disk('public')->put($localPath, $pdf);
+        } catch (\Throwable) {}
+
+        return response()->streamDownload(function () use ($pdf) {
+            echo $pdf;
+        }, $downloadFilename, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="' . $downloadFilename . '"',
+        ]);
     }
 
     private function hasIncompleteBast(Proposal $proposal): bool

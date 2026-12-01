@@ -6,11 +6,14 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Payment;
+use App\Models\ProjectMaintenance;
 use App\Models\Proposal;
+use App\Models\WarrantyExtensionRequest;
 use App\Services\CloudinaryService;
 use App\Services\NotificationService;
 use App\Traits\ApiResponse;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -304,12 +307,18 @@ final class PaymentController extends Controller
             'status'             => 'PENDING', // kembali ke PENDING setelah re-upload
         ]);
 
-        $this->notifications->notifyPm($proposal, 'payment.proof_uploaded', [
+        $notificationPayload = [
             'client' => $proposal->client_company_name,
             'term'   => $payment->term_sequence,
             'amount' => $this->rupiah($payment->amount),
             'code'   => $proposal->proposal_code,
-        ]);
+        ];
+
+        // Notifikasi ke dosen PM jika ada
+        $this->notifications->notifyPm($proposal, 'payment.proof_uploaded', $notificationPayload);
+
+        // Notifikasi ke seluruh Pengurus TeFa
+        $this->notifications->notifyRole('pengurus_tefa', 'payment.proof_uploaded', $notificationPayload, (int) $proposal->id);
 
         return $this->ok('Bukti pembayaran berhasil diupload.', $this->formatPayment($payment));
     }
@@ -425,6 +434,72 @@ final class PaymentController extends Controller
             'verified_by'        => $user->id,
             'verified_at'        => now(),
         ]);
+
+        // Jika pembayaran maintenance diverifikasi, aktifkan masa pemeliharaan
+        if ($data['status'] === 'VERIFIED') {
+            if ($payment->payment_type === 'maintenance') {
+                $extReq = WarrantyExtensionRequest::where('payment_id', $payment->id)->first();
+                if ($extReq) {
+                    $extReq->update(['status' => 'approved']);
+
+                    $latestMaintenance = ProjectMaintenance::where('proposal_id', $proposal->id)
+                        ->where('type', 'maintenance')
+                        ->where('status', 'active')
+                        ->whereNotNull('end_date')
+                        ->orderByDesc('end_date')
+                        ->first();
+
+                    $baseDate = $latestMaintenance && $latestMaintenance->end_date && $latestMaintenance->end_date->isFuture()
+                        ? $latestMaintenance->end_date->copy()
+                        : Carbon::today();
+
+                    $newEnd = $baseDate->copy()->addMonthsNoOverflow($extReq->months);
+
+                    ProjectMaintenance::create([
+                        'proposal_id'     => $proposal->id,
+                        'type'            => 'maintenance',
+                        'duration_months' => $extReq->months,
+                        'start_date'      => $baseDate->toDateString(),
+                        'end_date'        => $newEnd->toDateString(),
+                        'status'          => 'active',
+                        'notes'           => "Perpanjangan maintenance {$extReq->months} bulan lunas (Invoice: {$payment->invoice_number})",
+                    ]);
+
+                    $proposal->maintenance_months = (int) ($proposal->maintenance_months ?? 0) + $extReq->months;
+                    $proposal->save();
+                }
+            } elseif ($payment->payment_type === 'module') {
+                $module = \App\Models\Module::where('payment_id', $payment->id)->first();
+                if ($module) {
+                    $module->update(['status' => 'approved']);
+
+                    // Reaktivasi proposal ke status Active
+                    $activeStatus = \App\Models\ProposalStatus::where('name', 'Active')->first();
+                    $activeStatusId = $activeStatus ? $activeStatus->id : 7;
+
+                    // Progress dihitung murni dari rata-rata tasks
+                    $recalculatedProgress = $proposal->syncOverallProgress();
+
+                    $proposal->update([
+                        'status_id'        => $activeStatusId,
+                        'overall_progress' => $recalculatedProgress,
+                    ]);
+
+                    // Beri tahu PM agar segera menunjuk mahasiswa & menentukan deadline pengerjaan
+                    $this->notifications->notifyPm($proposal, 'maintenance.module_activated', [
+                        'module' => $module->title,
+                        'code'   => $proposal->project_code ?? $proposal->proposal_code,
+                    ]);
+
+                    // Beri tahu klien bahwa pembayaran modul diverifikasi
+                    $this->notifications->notifyClient($proposal, 'payment.verified', [
+                        'term'   => 'Modul Tambahan: ' . $module->title,
+                        'amount' => $this->rupiah($payment->amount),
+                        'code'   => $proposal->proposal_code,
+                    ]);
+                }
+            }
+        }
 
         $this->notifications->notifyClient(
             $proposal,
@@ -627,16 +702,14 @@ final class PaymentController extends Controller
             'proposal_id'        => $payment->proposal_id,
             'invoice_number'     => $payment->invoice_number,
             'term_sequence'      => $payment->term_sequence,
+            'payment_type'       => $payment->payment_type ?? 'project',
+            'description'        => $payment->description,
             'amount'             => (float) $payment->amount,
             'due_date'           => $payment->due_date?->toDateString(),
             'payment_date'       => $payment->payment_date?->toDateString(),
             'payment_method'     => $payment->payment_method,
             'transfer_reference' => $payment->transfer_reference,
-            'proof_url'          => $payment->proof_url
-                ? (str_starts_with($payment->proof_url, 'http://') || str_starts_with($payment->proof_url, 'https://')
-                    ? $payment->proof_url
-                    : asset('storage/' . $payment->proof_url))
-                : null,
+            'proof_url'          => $this->cloudinary->getUrl($payment->proof_url),
             'status'             => $payment->status,
             'verification_notes' => $payment->verification_notes,
             'verified_by'        => $payment->verifier ? [
@@ -659,9 +732,10 @@ final class PaymentController extends Controller
             'title'        => $payment->proposal->title,
             'status'       => $payment->proposal->status?->name ?? null,
             'client'       => $payment->proposal->client ? [
-                'id'    => $payment->proposal->client->id,
-                'name'  => $payment->proposal->client->name,
-                'email' => $payment->proposal->client->email,
+                'id'           => $payment->proposal->client->id,
+                'name'         => $payment->proposal->client->name,
+                'email'        => $payment->proposal->client->email,
+                'company_name' => $payment->proposal->client_company_name,
             ] : null,
         ] : null;
 

@@ -121,10 +121,6 @@ final class NotificationService
             'title'   => 'Laporan Error Baru',
             'message' => ':client melaporkan error ":ticket" pada proyek :code.',
         ],
-        'maintenance.ticket_created_by_tefa' => [
-            'title'   => 'Catatan Maintenance Baru',
-            'message' => 'Tim TEVARA menambahkan catatan maintenance ":ticket" pada proyek :code.',
-        ],
         'maintenance.ticket_updated' => [
             'title'   => 'Update Tiket Maintenance',
             'message' => 'Tiket ":ticket" pada proyek :code diperbarui: status menjadi :status.',
@@ -144,6 +140,26 @@ final class NotificationService
         'maintenance.extension_rejected' => [
             'title'   => 'Permintaan Perpanjangan Ditolak',
             'message' => 'Permintaan perpanjangan :type proyek :code ditolak oleh Pengurus TeFa.',
+        ],
+        'maintenance.module_requested' => [
+            'title'   => 'Pengajuan Modul Tambahan Baru',
+            'message' => ':client mengajukan modul tambahan ":module" (estimasi Rp :cost) untuk proyek :code.',
+        ],
+        'maintenance.module_approved' => [
+            'title'   => 'Modul Tambahan Disetujui',
+            'message' => 'Modul tambahan ":module" proyek :code disetujui. Tagihan Rp :price telah terbit, batas bayar :deadline.',
+        ],
+        'maintenance.module_rejected' => [
+            'title'   => 'Modul Tambahan Ditolak',
+            'message' => 'Modul tambahan ":module" proyek :code ditolak. Alasan: :reason',
+        ],
+        'maintenance.module_activated' => [
+            'title'   => 'Modul Tambahan Siap Dikerjakan',
+            'message' => 'Pembayaran modul ":module" proyek :code telah lunas. Mohon tugaskan mahasiswa dan tentukan deadline pengerjaan.',
+        ],
+        'proposal.progress_completed' => [
+            'title'   => 'Proyek Kembali 100%',
+            'message' => 'Seluruh pekerjaan proyek :code - :title telah selesai 100%.',
         ],
     ];
 
