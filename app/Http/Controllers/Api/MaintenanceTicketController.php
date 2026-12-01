@@ -29,7 +29,7 @@ final class MaintenanceTicketController extends Controller
         path: '/proposals/{id}/maintenance-tickets',
         summary: 'Daftar tiket maintenance sebuah proyek',
         security: [['bearerAuth' => []]],
-        tags: ['F-08: Maintenance'],
+        tags: ['F-10: Maintenance & Modul Tambahan'],
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'))],
         responses: [new OA\Response(response: 200, description: 'Daftar tiket maintenance')]
     )]
@@ -54,7 +54,7 @@ final class MaintenanceTicketController extends Controller
         summary: 'Buat tiket maintenance / laporan bug baru (Hanya Klien)',
         description: 'Hanya klien pemilik proyek yang dapat melaporkan bug / error maintenance. `reported_by` otomatis dari user login klien.',
         security: [['bearerAuth' => []]],
-        tags: ['F-08: Maintenance'],
+        tags: ['F-10: Maintenance & Modul Tambahan'],
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'))],
         requestBody: new OA\RequestBody(
             required: true,
@@ -130,7 +130,7 @@ final class MaintenanceTicketController extends Controller
         path: '/proposals/{id}/maintenance-tickets/{ticketId}',
         summary: 'Detail tiket maintenance',
         security: [['bearerAuth' => []]],
-        tags: ['F-08: Maintenance'],
+        tags: ['F-10: Maintenance & Modul Tambahan'],
         parameters: [
             new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
             new OA\Parameter(name: 'ticketId', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
@@ -152,7 +152,7 @@ final class MaintenanceTicketController extends Controller
         summary: 'Update status/progress tiket (Pengurus TeFa)',
         description: 'Pengurus TeFa dapat mengubah status, menugaskan handler, dan mengisi resolution_notes. Status `resolved` otomatis mengisi `resolved_at`.',
         security: [['bearerAuth' => []]],
-        tags: ['F-08: Maintenance'],
+        tags: ['F-10: Maintenance & Modul Tambahan'],
         parameters: [
             new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
             new OA\Parameter(name: 'ticketId', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
@@ -243,7 +243,7 @@ final class MaintenanceTicketController extends Controller
         path: '/proposals/{id}/maintenance-tickets/{ticketId}',
         summary: 'Hapus tiket maintenance (Pengurus TeFa)',
         security: [['bearerAuth' => []]],
-        tags: ['F-08: Maintenance'],
+        tags: ['F-10: Maintenance & Modul Tambahan'],
         parameters: [
             new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
             new OA\Parameter(name: 'ticketId', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),

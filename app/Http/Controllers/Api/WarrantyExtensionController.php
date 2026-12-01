@@ -15,6 +15,7 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use OpenApi\Attributes as OA;
 
 final class WarrantyExtensionController extends Controller
 {
@@ -27,6 +28,32 @@ final class WarrantyExtensionController extends Controller
      * Klien: lihat request milik proyek ini.
      * Pengurus TeFa: lihat semua request.
      */
+    #[OA\Get(
+        path: '/proposals/{id}/warranty-extensions',
+        summary: 'Daftar permintaan perpanjangan garansi/maintenance proyek',
+        description: 'Mengambil daftar pengajuan perpanjangan maintenance/garansi pada proposal tertentu (beserta data requester dan reviewer).',
+        security: [['bearerAuth' => []]],
+        tags: ['F-10: Maintenance & Modul Tambahan'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, description: 'ID Proposal', schema: new OA\Schema(type: 'integer', example: 1)),
+        ],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Daftar permintaan perpanjangan berhasil diambil',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'success', type: 'boolean', example: true),
+                        new OA\Property(property: 'message', type: 'string', example: 'Daftar permintaan perpanjangan.'),
+                        new OA\Property(property: 'data', type: 'array', items: new OA\Items(type: 'object')),
+                    ]
+                )
+            ),
+            new OA\Response(response: 401, description: 'Unauthenticated'),
+            new OA\Response(response: 403, description: 'Akses ditolak'),
+            new OA\Response(response: 404, description: 'Proposal tidak ditemukan'),
+        ]
+    )]
     public function index(Request $request, int $id): JsonResponse
     {
         $proposal = Proposal::findOrFail($id);
@@ -46,6 +73,44 @@ final class WarrantyExtensionController extends Controller
      * - delivery_type=source_code: hanya bisa type=warranty
      * - delivery_type=tefa_managed: bisa type=warranty atau type=maintenance
      */
+    #[OA\Post(
+        path: '/proposals/{id}/warranty-extensions',
+        summary: 'Ajukan perpanjangan layanan maintenance (Hanya Klien)',
+        description: 'Klien pemilik proposal yang telah disetujui BAST-nya mengajukan perpanjangan layanan maintenance. Pengajuan dengan type=warranty ditolak (422) karena garansi cacat bawaan bersifat tetap.',
+        security: [['bearerAuth' => []]],
+        tags: ['F-10: Maintenance & Modul Tambahan'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, description: 'ID Proposal', schema: new OA\Schema(type: 'integer', example: 1)),
+        ],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                required: ['type', 'months'],
+                properties: [
+                    new OA\Property(property: 'type', type: 'string', enum: ['warranty', 'maintenance'], example: 'maintenance'),
+                    new OA\Property(property: 'months', type: 'integer', enum: [1, 3, 6, 12, 24, 36], example: 6, description: 'Durasi perpanjangan dalam bulan'),
+                    new OA\Property(property: 'notes', type: 'string', maxLength: 1000, nullable: true, example: 'Perlu perpanjangan maintenance server 6 bulan.'),
+                ]
+            )
+        ),
+        responses: [
+            new OA\Response(
+                response: 201,
+                description: 'Permintaan perpanjangan berhasil diajukan',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'success', type: 'boolean', example: true),
+                        new OA\Property(property: 'message', type: 'string', example: 'Permintaan perpanjangan berhasil diajukan.'),
+                        new OA\Property(property: 'data', type: 'object'),
+                    ]
+                )
+            ),
+            new OA\Response(response: 401, description: 'Unauthenticated'),
+            new OA\Response(response: 403, description: 'Akses ditolak (hanya klien pemilik proposal)'),
+            new OA\Response(response: 404, description: 'Proposal tidak ditemukan'),
+            new OA\Response(response: 422, description: 'Proyek belum BAST, tipe tidak valid, atau masih ada permintaan aktif'),
+        ]
+    )]
     public function store(Request $request, int $id): JsonResponse
     {
         $proposal = Proposal::findOrFail($id);
@@ -102,6 +167,46 @@ final class WarrantyExtensionController extends Controller
      * PATCH /proposals/{id}/warranty-extensions/{reqId}/review
      * Pengurus TeFa: berikan penawaran harga & batas waktu bayar, atau tolak.
      */
+    #[OA\Patch(
+        path: '/proposals/{id}/warranty-extensions/{reqId}/review',
+        summary: 'Review permintaan perpanjangan maintenance (Pengurus TeFa)',
+        description: 'Pengurus TeFa memberikan penawaran harga dan batas waktu pembayaran (status menjadi offered), atau menolak permintaan perpanjangan.',
+        security: [['bearerAuth' => []]],
+        tags: ['F-10: Maintenance & Modul Tambahan'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, description: 'ID Proposal', schema: new OA\Schema(type: 'integer', example: 1)),
+            new OA\Parameter(name: 'reqId', in: 'path', required: true, description: 'ID Permintaan Perpanjangan', schema: new OA\Schema(type: 'integer', example: 1)),
+        ],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                required: ['decision'],
+                properties: [
+                    new OA\Property(property: 'decision', type: 'string', enum: ['approved', 'rejected'], example: 'approved'),
+                    new OA\Property(property: 'price', type: 'number', minimum: 0, nullable: true, example: 1500000, description: 'Nominal penawaran harga jika decision=approved'),
+                    new OA\Property(property: 'payment_deadline_hours', type: 'integer', minimum: 1, maximum: 720, nullable: true, example: 48, description: 'Batas waktu persetujuan/pembayaran dalam jam (default 24 jam)'),
+                    new OA\Property(property: 'reviewer_notes', type: 'string', maxLength: 1000, nullable: true, example: 'Termasuk pemeliharaan rutin bulanan dan backup database.'),
+                ]
+            )
+        ),
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Permintaan perpanjangan berhasil direview',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'success', type: 'boolean', example: true),
+                        new OA\Property(property: 'message', type: 'string', example: 'Penawaran harga berhasil dikirim ke klien.'),
+                        new OA\Property(property: 'data', type: 'object'),
+                    ]
+                )
+            ),
+            new OA\Response(response: 401, description: 'Unauthenticated'),
+            new OA\Response(response: 403, description: 'Akses ditolak (hanya pengurus_tefa)'),
+            new OA\Response(response: 404, description: 'Proposal atau permintaan tidak ditemukan'),
+            new OA\Response(response: 422, description: 'Permintaan sudah diproses atau validasi gagal'),
+        ]
+    )]
     public function review(Request $request, int $id, int $reqId): JsonResponse
     {
         abort_unless($request->user()->hasRole('pengurus_tefa'), 403, 'Hanya Pengurus TeFa yang dapat mereview.');
@@ -164,6 +269,43 @@ final class WarrantyExtensionController extends Controller
      * PATCH /proposals/{id}/warranty-extensions/{reqId}/respond
      * Klien menyetujui penawaran harga (terbit tagihan) atau menolak.
      */
+    #[OA\Patch(
+        path: '/proposals/{id}/warranty-extensions/{reqId}/respond',
+        summary: 'Respons penawaran perpanjangan maintenance (Hanya Klien)',
+        description: 'Klien menerima penawaran harga (otomatis menerbitkan termin pembayaran bertipe maintenance dengan status waiting_payment) atau menolak penawaran.',
+        security: [['bearerAuth' => []]],
+        tags: ['F-10: Maintenance & Modul Tambahan'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, description: 'ID Proposal', schema: new OA\Schema(type: 'integer', example: 1)),
+            new OA\Parameter(name: 'reqId', in: 'path', required: true, description: 'ID Permintaan Perpanjangan', schema: new OA\Schema(type: 'integer', example: 1)),
+        ],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                required: ['response'],
+                properties: [
+                    new OA\Property(property: 'response', type: 'string', enum: ['accept', 'reject'], example: 'accept'),
+                ]
+            )
+        ),
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Respons penawaran berhasil diproses',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'success', type: 'boolean', example: true),
+                        new OA\Property(property: 'message', type: 'string', example: 'Penawaran disetujui. Tagihan telah diterbitkan ke menu Tagihan & Pembayaran.'),
+                        new OA\Property(property: 'data', type: 'object'),
+                    ]
+                )
+            ),
+            new OA\Response(response: 401, description: 'Unauthenticated'),
+            new OA\Response(response: 403, description: 'Akses ditolak (hanya klien pemilik proposal)'),
+            new OA\Response(response: 404, description: 'Proposal atau permintaan tidak ditemukan'),
+            new OA\Response(response: 422, description: 'Penawaran belum aktif, sudah kadaluarsa, atau validasi gagal'),
+        ]
+    )]
     public function respond(Request $request, int $id, int $reqId): JsonResponse
     {
         abort_unless($request->user()->hasRole('klien'), 403, 'Hanya klien yang dapat merespons penawaran.');
@@ -238,6 +380,28 @@ final class WarrantyExtensionController extends Controller
      * GET /maintenance/proposals
      * Pengurus TeFa: semua proposal yang sudah handover + data maintenance.
      */
+    #[OA\Get(
+        path: '/maintenance/proposals',
+        summary: 'Daftar proyek pasca serah terima untuk maintenance (Pengurus TeFa)',
+        description: 'Mengambil seluruh proyek yang sudah melalui serah terima (BAST disetujui) beserta ringkasan status garansi, masa maintenance aktif, dan jumlah tiket maintenance.',
+        security: [['bearerAuth' => []]],
+        tags: ['F-10: Maintenance & Modul Tambahan'],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Daftar proyek pasca serah terima',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'success', type: 'boolean', example: true),
+                        new OA\Property(property: 'message', type: 'string', example: 'Daftar proyek pasca serah terima.'),
+                        new OA\Property(property: 'data', type: 'array', items: new OA\Items(type: 'object')),
+                    ]
+                )
+            ),
+            new OA\Response(response: 401, description: 'Unauthenticated'),
+            new OA\Response(response: 403, description: 'Akses ditolak (hanya pengurus_tefa)'),
+        ]
+    )]
     public function listProposals(Request $request): JsonResponse
     {
         abort_unless($request->user()->hasRole('pengurus_tefa'), 403);

@@ -192,7 +192,7 @@ final class PaymentController extends Controller
                         new OA\Property(property: 'payment_date', type: 'string', format: 'date', example: '2026-11-04'),
                         new OA\Property(property: 'payment_method', type: 'string', enum: ['BANK_TRANSFER', 'VIRTUAL_ACCOUNT', 'CASH', 'OTHER'], example: 'BANK_TRANSFER'),
                         new OA\Property(property: 'transfer_reference', type: 'string', nullable: true, example: 'TRX-123456789'),
-                        new OA\Property(property: 'proof', type: 'string', format: 'binary', description: 'File bukti pembayaran (gambar JPG, PNG, WEBP, max 10MB)'),
+                        new OA\Property(property: 'proof', type: 'string', format: 'binary', description: 'File bukti pembayaran (JPG, JPEG, PNG, WEBP, atau PDF, max 5MB)'),
                     ]
                 )
             )
@@ -515,7 +515,85 @@ final class PaymentController extends Controller
     }
 
     // ──────────────────────────────────────────────────────
-    //  4. GET /payments/pending — List semua pembayaran pending
+    //  4. GET /payments — List seluruh transaksi pembayaran
+    // ──────────────────────────────────────────────────────
+    #[OA\Get(
+        path: '/payments',
+        summary: 'List seluruh transaksi pembayaran (Dosen PM / Pengurus TeFa)',
+        description: 'Mengambil daftar seluruh termin pembayaran beserta data proposal dan klien terkait, diurutkan dari transaksi terbaru.',
+        security: [['bearerAuth' => []]],
+        tags: ['F-09: Pembayaran'],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Daftar seluruh transaksi pembayaran',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'success', type: 'boolean', example: true),
+                        new OA\Property(property: 'message', type: 'string', example: 'Daftar seluruh transaksi pembayaran'),
+                        new OA\Property(
+                            property: 'data',
+                            type: 'array',
+                            items: new OA\Items(
+                                properties: [
+                                    new OA\Property(property: 'id', type: 'integer', example: 1),
+                                    new OA\Property(property: 'proposal_id', type: 'integer', example: 1),
+                                    new OA\Property(property: 'invoice_number', type: 'string', example: 'INV/2026/000001'),
+                                    new OA\Property(property: 'term_sequence', type: 'integer', example: 1),
+                                    new OA\Property(property: 'payment_type', type: 'string', example: 'project'),
+                                    new OA\Property(property: 'description', type: 'string', nullable: true, example: 'Termin 1'),
+                                    new OA\Property(property: 'amount', type: 'number', example: 7500000),
+                                    new OA\Property(property: 'due_date', type: 'string', format: 'date', nullable: true, example: '2026-12-01'),
+                                    new OA\Property(property: 'payment_date', type: 'string', format: 'date', nullable: true, example: '2026-11-04'),
+                                    new OA\Property(property: 'payment_method', type: 'string', nullable: true, example: 'BANK_TRANSFER'),
+                                    new OA\Property(property: 'transfer_reference', type: 'string', nullable: true, example: 'TRX-123456'),
+                                    new OA\Property(property: 'proof_url', type: 'string', nullable: true, example: 'https://res.cloudinary.com/demo/image/upload/v1/tevara/pembayaran/proof.jpg'),
+                                    new OA\Property(property: 'status', type: 'string', example: 'VERIFIED'),
+                                    new OA\Property(property: 'verification_notes', type: 'string', nullable: true),
+                                    new OA\Property(property: 'verified_at', type: 'string', format: 'date-time', nullable: true),
+                                    new OA\Property(
+                                        property: 'proposal',
+                                        type: 'object',
+                                        nullable: true,
+                                        properties: [
+                                            new OA\Property(property: 'id', type: 'integer', example: 1),
+                                            new OA\Property(property: 'project_code', type: 'string', example: 'PRSL-2025-001'),
+                                            new OA\Property(property: 'title', type: 'string', example: 'Sistem Informasi Manajemen Teaching Factory'),
+                                            new OA\Property(property: 'status', type: 'string', nullable: true, example: 'Active'),
+                                        ]
+                                    ),
+                                ]
+                            )
+                        ),
+                    ]
+                )
+            ),
+            new OA\Response(response: 401, description: 'Unauthenticated'),
+            new OA\Response(response: 403, description: 'Akses ditolak'),
+        ]
+    )]
+    public function index(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        // Hanya dosen atau pengurus_tefa
+        if (!$user->hasAnyRole(['dosen', 'pengurus_tefa'])) {
+            return $this->error('Akses ditolak.', 403);
+        }
+
+        $payments = Payment::with(['proposal.client', 'proposal.status'])
+            ->latest('payment_date')
+            ->latest('id')
+            ->get();
+
+        return $this->ok(
+            'Daftar seluruh transaksi pembayaran',
+            $payments->map(fn (Payment $p) => $this->formatPaymentWithRelation($p))
+        );
+    }
+
+    // ──────────────────────────────────────────────────────
+    //  5. GET /payments/pending — List semua pembayaran pending
     // ──────────────────────────────────────────────────────
     #[OA\Get(
         path: '/payments/pending',
@@ -582,26 +660,6 @@ final class PaymentController extends Controller
             ),
         ]
     )]
-    public function index(Request $request): JsonResponse
-    {
-        $user = $request->user();
-
-        // Hanya dosen atau pengurus_tefa
-        if (!$user->hasAnyRole(['dosen', 'pengurus_tefa'])) {
-            return $this->error('Akses ditolak.', 403);
-        }
-
-        $payments = Payment::with(['proposal.client', 'proposal.status'])
-            ->latest('payment_date')
-            ->latest('id')
-            ->get();
-
-        return $this->ok(
-            'Daftar seluruh transaksi pembayaran',
-            $payments->map(fn (Payment $p) => $this->formatPaymentWithRelation($p))
-        );
-    }
-
     public function pending(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -639,6 +697,13 @@ final class PaymentController extends Controller
         tags: ['F-08: Invoice'],
         parameters: [
             new OA\Parameter(name: 'paymentId', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+            new OA\Parameter(
+                name: 'channel',
+                in: 'query',
+                required: false,
+                description: 'Kanal pembayaran pilihan untuk ditampilkan di invoice PDF',
+                schema: new OA\Schema(type: 'string', enum: ['bca', 'mandiri', 'bni', 'bri', 'gopay', 'ovo', 'dana', 'shopeepay'])
+            ),
         ],
         responses: [
             new OA\Response(

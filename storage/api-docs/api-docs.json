@@ -18,7 +18,7 @@
         "/proposals/{id}/maintenance-tickets": {
             "get": {
                 "tags": [
-                    "F-08: Maintenance"
+                    "F-10: Maintenance & Modul Tambahan"
                 ],
                 "summary": "Daftar tiket maintenance sebuah proyek",
                 "operationId": "e208cbe30653baf2a8e42bf70acf0925",
@@ -45,7 +45,7 @@
             },
             "post": {
                 "tags": [
-                    "F-08: Maintenance"
+                    "F-10: Maintenance & Modul Tambahan"
                 ],
                 "summary": "Buat tiket maintenance / laporan bug baru (Hanya Klien)",
                 "description": "Hanya klien pemilik proyek yang dapat melaporkan bug / error maintenance. `reported_by` otomatis dari user login klien.",
@@ -112,7 +112,7 @@
         "/proposals/{id}/maintenance-tickets/{ticketId}": {
             "get": {
                 "tags": [
-                    "F-08: Maintenance"
+                    "F-10: Maintenance & Modul Tambahan"
                 ],
                 "summary": "Detail tiket maintenance",
                 "operationId": "ed751009984848a838e69c70f0f69f21",
@@ -147,7 +147,7 @@
             },
             "delete": {
                 "tags": [
-                    "F-08: Maintenance"
+                    "F-10: Maintenance & Modul Tambahan"
                 ],
                 "summary": "Hapus tiket maintenance (Pengurus TeFa)",
                 "operationId": "176535b322ae7bf5e3885425dfa6dff0",
@@ -182,7 +182,7 @@
             },
             "patch": {
                 "tags": [
-                    "F-08: Maintenance"
+                    "F-10: Maintenance & Modul Tambahan"
                 ],
                 "summary": "Update status/progress tiket (Pengurus TeFa)",
                 "description": "Pengurus TeFa dapat mengubah status, menugaskan handler, dan mengisi resolution_notes. Status `resolved` otomatis mengisi `resolved_at`.",
@@ -485,6 +485,318 @@
                                 }
                             }
                         }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/proposals/{id}/modules": {
+            "get": {
+                "tags": [
+                    "F-10: Maintenance & Modul Tambahan"
+                ],
+                "summary": "Daftar modul tambahan proyek (Klien / Pengurus TeFa)",
+                "description": "Mengambil daftar pengajuan modul tambahan pasca serah terima (BAST) untuk proposal tertentu.",
+                "operationId": "d83ba0a1cb5c2ed414bd4d01917333e4",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "ID Proposal",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Daftar modul tambahan proyek",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Daftar modul tambahan proyek."
+                                        },
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer",
+                                                        "example": 1
+                                                    },
+                                                    "proposal_id": {
+                                                        "type": "integer",
+                                                        "example": 1
+                                                    },
+                                                    "title": {
+                                                        "type": "string",
+                                                        "example": "Integrasi Payment Gateway"
+                                                    },
+                                                    "description": {
+                                                        "type": "string",
+                                                        "example": "Penambahan fitur pembayaran otomatis via Midtrans.",
+                                                        "nullable": true
+                                                    },
+                                                    "estimated_cost": {
+                                                        "type": "number",
+                                                        "example": 2500000
+                                                    },
+                                                    "status": {
+                                                        "type": "string",
+                                                        "example": "pending",
+                                                        "enum": [
+                                                            "pending",
+                                                            "waiting_payment",
+                                                            "approved",
+                                                            "rejected"
+                                                        ]
+                                                    },
+                                                    "payment_id": {
+                                                        "type": "integer",
+                                                        "example": null,
+                                                        "nullable": true
+                                                    },
+                                                    "reviewer_notes": {
+                                                        "type": "string",
+                                                        "example": null,
+                                                        "nullable": true
+                                                    }
+                                                },
+                                                "type": "object"
+                                            }
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Akses ditolak"
+                    },
+                    "404": {
+                        "description": "Proposal tidak ditemukan"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "F-10: Maintenance & Modul Tambahan"
+                ],
+                "summary": "Ajukan modul tambahan baru (Hanya Klien)",
+                "description": "Klien pemilik proyek yang sudah melalui serah terima (BAST disetujui) mengajukan permintaan modul tambahan baru untuk direview Pengurus TeFa.",
+                "operationId": "d60db483189b00649446beb6ae5b87cf",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "ID Proposal",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "title",
+                                    "estimated_cost"
+                                ],
+                                "properties": {
+                                    "title": {
+                                        "type": "string",
+                                        "example": "Integrasi Payment Gateway",
+                                        "maxLength": 255
+                                    },
+                                    "description": {
+                                        "type": "string",
+                                        "example": "Penambahan fitur pembayaran otomatis via Midtrans.",
+                                        "nullable": true,
+                                        "maxLength": 2000
+                                    },
+                                    "estimated_cost": {
+                                        "type": "number",
+                                        "example": 2500000,
+                                        "minimum": 0
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Pengajuan modul tambahan berhasil dikirim",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Pengajuan modul tambahan berhasil dikirim ke Pengurus TeFa."
+                                        },
+                                        "data": {
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Akses ditolak (hanya klien pemilik proposal)"
+                    },
+                    "404": {
+                        "description": "Proposal tidak ditemukan"
+                    },
+                    "422": {
+                        "description": "Validasi gagal atau proyek belum melalui serah terima (BAST)"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/proposals/{id}/modules/{moduleId}/review": {
+            "patch": {
+                "tags": [
+                    "F-10: Maintenance & Modul Tambahan"
+                ],
+                "summary": "Review pengajuan modul tambahan (Pengurus TeFa)",
+                "description": "Pengurus TeFa menyetujui modul tambahan (otomatis menerbitkan termin pembayaran bertipe module dengan status waiting_payment) atau menolak pengajuan dengan alasan penolakan.",
+                "operationId": "7f26e5b00e0ce7605738b80920e0e364",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "ID Proposal",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    },
+                    {
+                        "name": "moduleId",
+                        "in": "path",
+                        "description": "ID Modul",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "decision"
+                                ],
+                                "properties": {
+                                    "decision": {
+                                        "type": "string",
+                                        "example": "approved",
+                                        "enum": [
+                                            "approved",
+                                            "rejected"
+                                        ]
+                                    },
+                                    "price": {
+                                        "description": "Harga final modul (opsional jika approved, default mengikuti estimated_cost)",
+                                        "type": "number",
+                                        "example": 3000000,
+                                        "nullable": true,
+                                        "minimum": 0
+                                    },
+                                    "reviewer_notes": {
+                                        "description": "Wajib diisi jika decision=rejected",
+                                        "type": "string",
+                                        "example": "Disetujui dengan estimasi pengerjaan 2 minggu.",
+                                        "nullable": true,
+                                        "maxLength": 1000
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Pengajuan modul berhasil direview",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Modul disetujui dan tagihan pembayaran telah diterbitkan."
+                                        },
+                                        "data": {
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Akses ditolak (hanya pengurus_tefa)"
+                    },
+                    "404": {
+                        "description": "Proposal atau modul tidak ditemukan"
+                    },
+                    "422": {
+                        "description": "Modul sudah diproses sebelumnya atau validasi gagal"
                     }
                 },
                 "security": [
@@ -1030,7 +1342,7 @@
                                         "nullable": true
                                     },
                                     "proof": {
-                                        "description": "File bukti pembayaran (gambar JPG, PNG, WEBP, max 10MB)",
+                                        "description": "File bukti pembayaran (JPG, JPEG, PNG, WEBP, atau PDF, max 5MB)",
                                         "type": "string",
                                         "format": "binary"
                                     }
@@ -1314,6 +1626,149 @@
                 ]
             }
         },
+        "/payments": {
+            "get": {
+                "tags": [
+                    "F-09: Pembayaran"
+                ],
+                "summary": "List seluruh transaksi pembayaran (Dosen PM / Pengurus TeFa)",
+                "description": "Mengambil daftar seluruh termin pembayaran beserta data proposal dan klien terkait, diurutkan dari transaksi terbaru.",
+                "operationId": "ec5f9de89d19d3754e6a4751f0264784",
+                "responses": {
+                    "200": {
+                        "description": "Daftar seluruh transaksi pembayaran",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Daftar seluruh transaksi pembayaran"
+                                        },
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer",
+                                                        "example": 1
+                                                    },
+                                                    "proposal_id": {
+                                                        "type": "integer",
+                                                        "example": 1
+                                                    },
+                                                    "invoice_number": {
+                                                        "type": "string",
+                                                        "example": "INV/2026/000001"
+                                                    },
+                                                    "term_sequence": {
+                                                        "type": "integer",
+                                                        "example": 1
+                                                    },
+                                                    "payment_type": {
+                                                        "type": "string",
+                                                        "example": "project"
+                                                    },
+                                                    "description": {
+                                                        "type": "string",
+                                                        "example": "Termin 1",
+                                                        "nullable": true
+                                                    },
+                                                    "amount": {
+                                                        "type": "number",
+                                                        "example": 7500000
+                                                    },
+                                                    "due_date": {
+                                                        "type": "string",
+                                                        "format": "date",
+                                                        "example": "2026-12-01",
+                                                        "nullable": true
+                                                    },
+                                                    "payment_date": {
+                                                        "type": "string",
+                                                        "format": "date",
+                                                        "example": "2026-11-04",
+                                                        "nullable": true
+                                                    },
+                                                    "payment_method": {
+                                                        "type": "string",
+                                                        "example": "BANK_TRANSFER",
+                                                        "nullable": true
+                                                    },
+                                                    "transfer_reference": {
+                                                        "type": "string",
+                                                        "example": "TRX-123456",
+                                                        "nullable": true
+                                                    },
+                                                    "proof_url": {
+                                                        "type": "string",
+                                                        "example": "https://res.cloudinary.com/demo/image/upload/v1/tevara/pembayaran/proof.jpg",
+                                                        "nullable": true
+                                                    },
+                                                    "status": {
+                                                        "type": "string",
+                                                        "example": "VERIFIED"
+                                                    },
+                                                    "verification_notes": {
+                                                        "type": "string",
+                                                        "nullable": true
+                                                    },
+                                                    "verified_at": {
+                                                        "type": "string",
+                                                        "format": "date-time",
+                                                        "nullable": true
+                                                    },
+                                                    "proposal": {
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": "integer",
+                                                                "example": 1
+                                                            },
+                                                            "project_code": {
+                                                                "type": "string",
+                                                                "example": "PRSL-2025-001"
+                                                            },
+                                                            "title": {
+                                                                "type": "string",
+                                                                "example": "Sistem Informasi Manajemen Teaching Factory"
+                                                            },
+                                                            "status": {
+                                                                "type": "string",
+                                                                "example": "Active",
+                                                                "nullable": true
+                                                            }
+                                                        },
+                                                        "type": "object",
+                                                        "nullable": true
+                                                    }
+                                                },
+                                                "type": "object"
+                                            }
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Akses ditolak"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/payments/pending": {
             "get": {
                 "tags": [
@@ -1321,7 +1776,7 @@
                 ],
                 "summary": "List semua pembayaran yang butuh verifikasi (Dosen PM / Pengurus TeFa)",
                 "description": "Mengambil daftar pembayaran dengan status PENDING yang telah diunggah bukti pembayarannya oleh klien, dilengkapi data relasi proposal dan klien.",
-                "operationId": "fa73aff7e5cd91fd3de7ee999d91bbb8",
+                "operationId": "8162b6e6f2a822e44d5c673e5c481593",
                 "responses": {
                     "200": {
                         "description": "Daftar pembayaran pending",
@@ -1469,6 +1924,25 @@
                         "required": true,
                         "schema": {
                             "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "channel",
+                        "in": "query",
+                        "description": "Kanal pembayaran pilihan untuk ditampilkan di invoice PDF",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "bca",
+                                "mandiri",
+                                "bni",
+                                "bri",
+                                "gopay",
+                                "ovo",
+                                "dana",
+                                "shopeepay"
+                            ]
                         }
                     }
                 ],
@@ -5366,6 +5840,439 @@
                 ]
             }
         },
+        "/proposals/{id}/warranty-extensions": {
+            "get": {
+                "tags": [
+                    "F-10: Maintenance & Modul Tambahan"
+                ],
+                "summary": "Daftar permintaan perpanjangan garansi/maintenance proyek",
+                "description": "Mengambil daftar pengajuan perpanjangan maintenance/garansi pada proposal tertentu (beserta data requester dan reviewer).",
+                "operationId": "1bdb57ae4fd7010cb7170f02cd2a7893",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "ID Proposal",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Daftar permintaan perpanjangan berhasil diambil",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Daftar permintaan perpanjangan."
+                                        },
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object"
+                                            }
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Akses ditolak"
+                    },
+                    "404": {
+                        "description": "Proposal tidak ditemukan"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "F-10: Maintenance & Modul Tambahan"
+                ],
+                "summary": "Ajukan perpanjangan layanan maintenance (Hanya Klien)",
+                "description": "Klien pemilik proposal yang telah disetujui BAST-nya mengajukan perpanjangan layanan maintenance. Pengajuan dengan type=warranty ditolak (422) karena garansi cacat bawaan bersifat tetap.",
+                "operationId": "1bb1032695aee26e56e51c3da242ea2f",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "ID Proposal",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "type",
+                                    "months"
+                                ],
+                                "properties": {
+                                    "type": {
+                                        "type": "string",
+                                        "example": "maintenance",
+                                        "enum": [
+                                            "warranty",
+                                            "maintenance"
+                                        ]
+                                    },
+                                    "months": {
+                                        "description": "Durasi perpanjangan dalam bulan",
+                                        "type": "integer",
+                                        "example": 6,
+                                        "enum": [
+                                            1,
+                                            3,
+                                            6,
+                                            12,
+                                            24,
+                                            36
+                                        ]
+                                    },
+                                    "notes": {
+                                        "type": "string",
+                                        "example": "Perlu perpanjangan maintenance server 6 bulan.",
+                                        "nullable": true,
+                                        "maxLength": 1000
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Permintaan perpanjangan berhasil diajukan",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Permintaan perpanjangan berhasil diajukan."
+                                        },
+                                        "data": {
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Akses ditolak (hanya klien pemilik proposal)"
+                    },
+                    "404": {
+                        "description": "Proposal tidak ditemukan"
+                    },
+                    "422": {
+                        "description": "Proyek belum BAST, tipe tidak valid, atau masih ada permintaan aktif"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/proposals/{id}/warranty-extensions/{reqId}/review": {
+            "patch": {
+                "tags": [
+                    "F-10: Maintenance & Modul Tambahan"
+                ],
+                "summary": "Review permintaan perpanjangan maintenance (Pengurus TeFa)",
+                "description": "Pengurus TeFa memberikan penawaran harga dan batas waktu pembayaran (status menjadi offered), atau menolak permintaan perpanjangan.",
+                "operationId": "941334b0424bb4d1977c1ccf4df8584e",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "ID Proposal",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    },
+                    {
+                        "name": "reqId",
+                        "in": "path",
+                        "description": "ID Permintaan Perpanjangan",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "decision"
+                                ],
+                                "properties": {
+                                    "decision": {
+                                        "type": "string",
+                                        "example": "approved",
+                                        "enum": [
+                                            "approved",
+                                            "rejected"
+                                        ]
+                                    },
+                                    "price": {
+                                        "description": "Nominal penawaran harga jika decision=approved",
+                                        "type": "number",
+                                        "example": 1500000,
+                                        "nullable": true,
+                                        "minimum": 0
+                                    },
+                                    "payment_deadline_hours": {
+                                        "description": "Batas waktu persetujuan/pembayaran dalam jam (default 24 jam)",
+                                        "type": "integer",
+                                        "example": 48,
+                                        "nullable": true,
+                                        "maximum": 720,
+                                        "minimum": 1
+                                    },
+                                    "reviewer_notes": {
+                                        "type": "string",
+                                        "example": "Termasuk pemeliharaan rutin bulanan dan backup database.",
+                                        "nullable": true,
+                                        "maxLength": 1000
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Permintaan perpanjangan berhasil direview",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Penawaran harga berhasil dikirim ke klien."
+                                        },
+                                        "data": {
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Akses ditolak (hanya pengurus_tefa)"
+                    },
+                    "404": {
+                        "description": "Proposal atau permintaan tidak ditemukan"
+                    },
+                    "422": {
+                        "description": "Permintaan sudah diproses atau validasi gagal"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/proposals/{id}/warranty-extensions/{reqId}/respond": {
+            "patch": {
+                "tags": [
+                    "F-10: Maintenance & Modul Tambahan"
+                ],
+                "summary": "Respons penawaran perpanjangan maintenance (Hanya Klien)",
+                "description": "Klien menerima penawaran harga (otomatis menerbitkan termin pembayaran bertipe maintenance dengan status waiting_payment) atau menolak penawaran.",
+                "operationId": "837e08b59143ed02d00278bf8a180de7",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "ID Proposal",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    },
+                    {
+                        "name": "reqId",
+                        "in": "path",
+                        "description": "ID Permintaan Perpanjangan",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "response"
+                                ],
+                                "properties": {
+                                    "response": {
+                                        "type": "string",
+                                        "example": "accept",
+                                        "enum": [
+                                            "accept",
+                                            "reject"
+                                        ]
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Respons penawaran berhasil diproses",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Penawaran disetujui. Tagihan telah diterbitkan ke menu Tagihan & Pembayaran."
+                                        },
+                                        "data": {
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Akses ditolak (hanya klien pemilik proposal)"
+                    },
+                    "404": {
+                        "description": "Proposal atau permintaan tidak ditemukan"
+                    },
+                    "422": {
+                        "description": "Penawaran belum aktif, sudah kadaluarsa, atau validasi gagal"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/maintenance/proposals": {
+            "get": {
+                "tags": [
+                    "F-10: Maintenance & Modul Tambahan"
+                ],
+                "summary": "Daftar proyek pasca serah terima untuk maintenance (Pengurus TeFa)",
+                "description": "Mengambil seluruh proyek yang sudah melalui serah terima (BAST disetujui) beserta ringkasan status garansi, masa maintenance aktif, dan jumlah tiket maintenance.",
+                "operationId": "0a5cf5e2f687668edff57c9bb4e21dec",
+                "responses": {
+                    "200": {
+                        "description": "Daftar proyek pasca serah terima",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Daftar proyek pasca serah terima."
+                                        },
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object"
+                                            }
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Akses ditolak (hanya pengurus_tefa)"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/auth/register": {
             "post": {
                 "tags": [
@@ -6594,6 +7501,398 @@
                         "bearerAuth": []
                     }
                 ]
+            },
+            "post": {
+                "tags": [
+                    "Users"
+                ],
+                "summary": "Daftarkan perusahaan klien baru (Pengurus TeFa)",
+                "description": "Mendaftarkan akun perusahaan klien baru beserta ClientProfile, dan opsional sekaligus membuat akun PIC klien apabila pic_name dan pic_email diisi.",
+                "operationId": "0c72cc6f6012a3db23fd5c52feb2849f",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "name",
+                                    "email",
+                                    "password",
+                                    "password_confirmation"
+                                ],
+                                "properties": {
+                                    "name": {
+                                        "type": "string",
+                                        "example": "PT. Maju Bersama Sentosa",
+                                        "maxLength": 150
+                                    },
+                                    "email": {
+                                        "type": "string",
+                                        "format": "email",
+                                        "example": "contact@majubersamasentosa.co.id"
+                                    },
+                                    "password": {
+                                        "type": "string",
+                                        "format": "password",
+                                        "example": "password123",
+                                        "minLength": 8
+                                    },
+                                    "password_confirmation": {
+                                        "type": "string",
+                                        "format": "password",
+                                        "example": "password123"
+                                    },
+                                    "phone_number": {
+                                        "type": "string",
+                                        "example": "6281234567890",
+                                        "nullable": true,
+                                        "maxLength": 20
+                                    },
+                                    "address": {
+                                        "type": "string",
+                                        "example": "Jl. Prof. Soedarto, Semarang",
+                                        "nullable": true,
+                                        "maxLength": 500
+                                    },
+                                    "client_type": {
+                                        "type": "string",
+                                        "example": "EXTERNAL",
+                                        "nullable": true,
+                                        "enum": [
+                                            "EXTERNAL",
+                                            "INTERNAL"
+                                        ]
+                                    },
+                                    "pic_name": {
+                                        "type": "string",
+                                        "example": "Budi Santoso",
+                                        "nullable": true,
+                                        "maxLength": 100
+                                    },
+                                    "pic_email": {
+                                        "type": "string",
+                                        "format": "email",
+                                        "example": "budi@majubersamasentosa.co.id",
+                                        "nullable": true
+                                    },
+                                    "pic_phone": {
+                                        "type": "string",
+                                        "example": "6289876543210",
+                                        "nullable": true,
+                                        "maxLength": 20
+                                    },
+                                    "pic_position": {
+                                        "type": "string",
+                                        "example": "IT Manager",
+                                        "nullable": true,
+                                        "maxLength": 100
+                                    },
+                                    "pic_password": {
+                                        "type": "string",
+                                        "format": "password",
+                                        "example": "Password123!",
+                                        "nullable": true,
+                                        "minLength": 8
+                                    },
+                                    "pic_password_confirmation": {
+                                        "type": "string",
+                                        "format": "password",
+                                        "example": "Password123!",
+                                        "nullable": true
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Perusahaan berhasil didaftarkan",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Perusahaan berhasil didaftarkan."
+                                        },
+                                        "data": {
+                                            "properties": {
+                                                "id": {
+                                                    "type": "integer",
+                                                    "example": 20
+                                                },
+                                                "name": {
+                                                    "type": "string",
+                                                    "example": "PT. Maju Bersama Sentosa"
+                                                },
+                                                "email": {
+                                                    "type": "string",
+                                                    "format": "email",
+                                                    "example": "contact@majubersamasentosa.co.id"
+                                                },
+                                                "phone_number": {
+                                                    "type": "string",
+                                                    "example": "6281234567890",
+                                                    "nullable": true
+                                                },
+                                                "address": {
+                                                    "type": "string",
+                                                    "example": "Jl. Prof. Soedarto, Semarang",
+                                                    "nullable": true
+                                                },
+                                                "client_type": {
+                                                    "type": "string",
+                                                    "example": "EXTERNAL"
+                                                },
+                                                "role": {
+                                                    "type": "string",
+                                                    "example": "klien"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden (hanya pengurus_tefa)"
+                    },
+                    "422": {
+                        "description": "Validasi gagal"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/companies": {
+            "get": {
+                "tags": [
+                    "Users"
+                ],
+                "summary": "List semua perusahaan klien (Pengurus TeFa)",
+                "description": "Mengambil daftar seluruh profil perusahaan klien yang terdaftar.",
+                "operationId": "879be34123f29996e1e3ab81d37a8698",
+                "responses": {
+                    "200": {
+                        "description": "Daftar perusahaan berhasil diambil",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Companies retrieved successfully"
+                                        },
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer",
+                                                        "example": 1
+                                                    },
+                                                    "user_id": {
+                                                        "type": "integer",
+                                                        "example": 20
+                                                    },
+                                                    "name": {
+                                                        "type": "string",
+                                                        "example": "PT. Maju Bersama Sentosa"
+                                                    },
+                                                    "email": {
+                                                        "type": "string",
+                                                        "format": "email",
+                                                        "example": "contact@majubersamasentosa.co.id",
+                                                        "nullable": true
+                                                    },
+                                                    "address": {
+                                                        "type": "string",
+                                                        "example": "Jl. Prof. Soedarto, Semarang",
+                                                        "nullable": true
+                                                    },
+                                                    "client_type": {
+                                                        "type": "string",
+                                                        "example": "EXTERNAL"
+                                                    }
+                                                },
+                                                "type": "object"
+                                            }
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden (hanya pengurus_tefa)"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/users/pic": {
+            "post": {
+                "tags": [
+                    "Users"
+                ],
+                "summary": "Daftarkan PIC untuk perusahaan klien (Pengurus TeFa)",
+                "description": "Menambahkan user PIC (Person In Charge) baru dengan role klien dan menautkannya ke profil perusahaan klien.",
+                "operationId": "d9834ca723a9125d3c33ba0a67db22a6",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "client_profile_id",
+                                    "name",
+                                    "email",
+                                    "password",
+                                    "password_confirmation"
+                                ],
+                                "properties": {
+                                    "client_profile_id": {
+                                        "type": "integer",
+                                        "example": 1
+                                    },
+                                    "name": {
+                                        "type": "string",
+                                        "example": "Budi Santoso",
+                                        "maxLength": 100
+                                    },
+                                    "email": {
+                                        "type": "string",
+                                        "format": "email",
+                                        "example": "budi@majubersamasentosa.co.id"
+                                    },
+                                    "phone_number": {
+                                        "type": "string",
+                                        "example": "6289876543210",
+                                        "nullable": true,
+                                        "maxLength": 20
+                                    },
+                                    "position": {
+                                        "type": "string",
+                                        "example": "IT Manager",
+                                        "nullable": true,
+                                        "maxLength": 100
+                                    },
+                                    "password": {
+                                        "type": "string",
+                                        "format": "password",
+                                        "example": "password123",
+                                        "minLength": 8
+                                    },
+                                    "password_confirmation": {
+                                        "type": "string",
+                                        "format": "password",
+                                        "example": "password123"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "PIC berhasil didaftarkan",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "PIC berhasil didaftarkan."
+                                        },
+                                        "data": {
+                                            "properties": {
+                                                "id": {
+                                                    "type": "integer",
+                                                    "example": 25
+                                                },
+                                                "client_pic_id": {
+                                                    "type": "integer",
+                                                    "example": 3
+                                                },
+                                                "client_profile_id": {
+                                                    "type": "integer",
+                                                    "example": 1
+                                                },
+                                                "name": {
+                                                    "type": "string",
+                                                    "example": "Budi Santoso"
+                                                },
+                                                "email": {
+                                                    "type": "string",
+                                                    "format": "email",
+                                                    "example": "budi@majubersamasentosa.co.id"
+                                                },
+                                                "phone_number": {
+                                                    "type": "string",
+                                                    "example": "6289876543210",
+                                                    "nullable": true
+                                                },
+                                                "position": {
+                                                    "type": "string",
+                                                    "example": "IT Manager"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden (hanya pengurus_tefa)"
+                    },
+                    "422": {
+                        "description": "Validasi gagal"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
             }
         },
         "/users/{user}": {
@@ -7411,16 +8710,16 @@
             "description": "Berita Acara Serah Terima dan persetujuan klien setelah UAT PASSED"
         },
         {
-            "name": "F-08: Maintenance",
-            "description": "Tiket pemeliharaan dan garansi proyek pasca serah terima"
-        },
-        {
             "name": "F-08: Invoice",
             "description": "Pembuatan nomor invoice dan unduh invoice PDF untuk termin pembayaran"
         },
         {
             "name": "F-09: Pembayaran",
             "description": "Catat termin pembayaran, upload bukti transfer oleh klien, verifikasi oleh dosen/PM"
+        },
+        {
+            "name": "F-10: Maintenance & Modul Tambahan",
+            "description": "Tiket pemeliharaan, perpanjangan garansi/maintenance, dan modul tambahan pasca serah terima"
         },
         {
             "name": "Dashboard",
