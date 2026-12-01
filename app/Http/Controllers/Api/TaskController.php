@@ -622,7 +622,7 @@ final class TaskController extends Controller
             $task->update($updateData);
         }
 
-        $task->load(['projectTeam.user.studentProfile', 'category']);
+        $task->load(['projectTeam.user.studentProfile']);
 
         if (array_key_exists('assigned_student_id', $validated)
             && $validated['assigned_student_id'] !== null

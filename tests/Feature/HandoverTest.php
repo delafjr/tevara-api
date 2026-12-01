@@ -11,6 +11,7 @@ use App\Models\ProposalCategory;
 use App\Models\ProposalStatus;
 use App\Models\UatResult;
 use App\Models\User;
+use App\Services\CloudinaryService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -66,6 +67,23 @@ class HandoverTest extends TestCase
             'role_id' => $projectRole->id,
             'joined_at' => now()->toDateString(),
         ]);
+
+        $this->mock(CloudinaryService::class, function ($mock): void {
+            $mock->makePartial();
+            $mock->shouldReceive('uploadRawFile')->andReturnUsing(function (UploadedFile $file, string $folder): string {
+                $path = $file->store($folder, 'public');
+
+                return is_string($path) ? $path : ($folder . '/file.pdf');
+            });
+            $mock->shouldReceive('uploadRawContent')->andReturnUsing(function (string $content, string $filename, string $folder): string {
+                $path = trim($folder, '/') . '/' . $filename;
+                Storage::disk('public')->put($path, $content);
+
+                return $path;
+            });
+            $mock->shouldReceive('delete')->andReturnTrue();
+            $mock->shouldReceive('getUrl')->andReturnUsing(fn (?string $path) => $path);
+        });
     }
 
     public function test_signed_off_uat_appears_for_pengurus_and_bast_approval_completes_handover(): void
@@ -194,8 +212,8 @@ class HandoverTest extends TestCase
         $this->assertDatabaseHas('proposals', [
             'id' => $this->proposal->id,
             'app_url' => 'https://aplikasi-klien.tefa.polines.ac.id',
-            'access_email' => 'admin@klien.com',
-            'access_password' => 'Rahasia123!',
+            'access_email' => null,
+            'access_password' => null,
             'repository_url' => null,
         ]);
 
@@ -642,7 +660,7 @@ class HandoverTest extends TestCase
         $fresh = $this->proposal->fresh();
         $storedManualPath = $fresh->user_manual_file_url ?: $fresh->user_manual_url;
         $this->assertNotNull($storedManualPath);
-        $this->assertStringStartsWith('handover-manuals/', $storedManualPath);
+        $this->assertStringStartsWith(CloudinaryService::FOLDER_BAST_PANDUAN . '/', $storedManualPath);
         Storage::disk('public')->assertExists($storedManualPath);
 
         $this->get("/api/v1/proposals/{$this->proposal->id}/handover/user-manual")
