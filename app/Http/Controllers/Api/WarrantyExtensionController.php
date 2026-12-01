@@ -114,7 +114,7 @@ final class WarrantyExtensionController extends Controller
     public function store(Request $request, int $id): JsonResponse
     {
         $proposal = Proposal::findOrFail($id);
-        abort_unless($request->user()->hasRole('klien'), 403, 'Hanya klien yang dapat mengajukan perpanjangan.');
+        abort_unless($request->user()->hasAnyRole(['klien', 'jurusan']), 403, 'Hanya klien atau jurusan yang dapat mengajukan perpanjangan.');
         abort_unless(
             $proposal->client_id === $request->user()->id,
             403,
@@ -308,7 +308,7 @@ final class WarrantyExtensionController extends Controller
     )]
     public function respond(Request $request, int $id, int $reqId): JsonResponse
     {
-        abort_unless($request->user()->hasRole('klien'), 403, 'Hanya klien yang dapat merespons penawaran.');
+        abort_unless($request->user()->hasAnyRole(['klien', 'jurusan']), 403, 'Hanya klien atau jurusan yang dapat merespons penawaran.');
 
         $proposal = Proposal::findOrFail($id);
         abort_unless($proposal->client_id === $request->user()->id, 403, 'Akses ditolak.');
@@ -513,7 +513,7 @@ final class WarrantyExtensionController extends Controller
     private function authorizeAccess(Proposal $proposal, Request $request): void
     {
         $user = $request->user();
-        if ($user->hasRole('klien') && $proposal->client_id !== $user->id) {
+        if ($user->hasAnyRole(['klien', 'jurusan']) && $proposal->client_id !== $user->id) {
             abort(403, 'Akses ditolak.');
         }
     }

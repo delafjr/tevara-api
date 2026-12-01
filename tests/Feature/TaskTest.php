@@ -248,7 +248,7 @@ class TaskTest extends TestCase
 
         Sanctum::actingAs($this->mhs1);
 
-        $file = UploadedFile::fake()->create('report.pdf', 500, 'application/pdf');
+        $file = UploadedFile::fake()->image('report.png');
 
         $payload = [
             'achieved_summary'    => 'Menyelesaikan slicing komponen header dan sidebar',

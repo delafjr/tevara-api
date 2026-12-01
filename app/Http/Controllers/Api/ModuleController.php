@@ -122,7 +122,7 @@ final class ModuleController extends Controller
     public function store(Request $request, int $id): JsonResponse
     {
         $proposal = Proposal::findOrFail($id);
-        abort_unless($request->user()->hasRole('klien'), 403, 'Hanya klien yang dapat mengajukan modul tambahan.');
+        abort_unless($request->user()->hasAnyRole(['klien', 'jurusan']), 403, 'Hanya klien atau jurusan yang dapat mengajukan modul tambahan.');
         abort_unless($proposal->client_id === $request->user()->id, 403, 'Akses ditolak.');
         abort_unless($proposal->client_approved, 422, 'Proyek belum melalui serah terima (BAST).');
 
@@ -277,7 +277,7 @@ final class ModuleController extends Controller
     private function authorizeAccess(Proposal $proposal, Request $request): void
     {
         $user = $request->user();
-        if ($user->hasRole('klien') && $proposal->client_id !== $user->id) {
+        if ($user->hasAnyRole(['klien', 'jurusan']) && $proposal->client_id !== $user->id) {
             abort(403, 'Akses ditolak.');
         }
     }

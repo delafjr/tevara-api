@@ -520,7 +520,7 @@ final class ProposalHandoverController extends Controller
     public function downloadDocumentation(Request $request, int|string $id): StreamedResponse|RedirectResponse
     {
         $proposal = Proposal::query()->findOrFail($id);
-        if ($request->user()->hasRole('klien')) {
+        if ($request->user()->hasAnyRole(['klien', 'jurusan'])) {
             $this->authorizeClient($proposal, $request);
         }
 
@@ -547,7 +547,7 @@ final class ProposalHandoverController extends Controller
     public function downloadUserManual(Request $request, int|string $id): StreamedResponse|RedirectResponse
     {
         $proposal = Proposal::query()->findOrFail($id);
-        if ($request->user()->hasRole('klien')) {
+        if ($request->user()->hasAnyRole(['klien', 'jurusan'])) {
             $this->authorizeClient($proposal, $request);
         }
 
@@ -574,7 +574,7 @@ final class ProposalHandoverController extends Controller
     public function downloadBast(Request $request, int|string $id): StreamedResponse|RedirectResponse|\Symfony\Component\HttpFoundation\BinaryFileResponse
     {
         $proposal = Proposal::query()->findOrFail($id);
-        if ($request->user()->hasRole('klien')) {
+        if ($request->user()->hasAnyRole(['klien', 'jurusan'])) {
             $this->authorizeClient($proposal, $request);
         }
 

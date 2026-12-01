@@ -636,9 +636,9 @@ class ProposalController extends Controller
 
         if ($user->hasRole('pengurus_tefa')) {
             // Pengurus TeFa berhak melihat seluruh proposal & projek
-        } elseif ($user->hasRole('klien')) {
+        } elseif ($user->hasAnyRole(['klien', 'jurusan'])) {
             $allowed = $proposal->client_id === $user->id;
-            if (! $allowed) {
+            if (! $allowed && $user->hasRole('klien')) {
                 $clientProfile = $user->clientProfile ?? $user->clientPic?->clientProfile;
                 if ($clientProfile) {
                     $allowed = $clientProfile->pics()->pluck('user_id')->push($clientProfile->user_id)->contains($proposal->client_id);
@@ -653,7 +653,7 @@ class ProposalController extends Controller
             }
         }
 
-        if ($user->hasRole('klien')) {
+        if ($user->hasAnyRole(['klien', 'jurusan'])) {
             $proposal->makeHidden(['risk_analysis']);
         }
 

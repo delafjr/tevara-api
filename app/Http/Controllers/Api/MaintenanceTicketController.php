@@ -78,8 +78,8 @@ final class MaintenanceTicketController extends Controller
         $proposal = Proposal::findOrFail($id);
         $this->authorizeAccess($proposal, $request);
 
-        // Hanya klien yang dapat membuka tiket / melaporkan bug
-        abort_unless($request->user()->hasRole('klien'), 403, 'Hanya klien yang dapat membuat laporan error / tiket maintenance.');
+        // Hanya klien / jurusan yang dapat membuka tiket / melaporkan bug
+        abort_unless($request->user()->hasAnyRole(['klien', 'jurusan']), 403, 'Hanya klien atau jurusan yang dapat membuat laporan error / tiket maintenance.');
 
         $validated = $request->validate([
             'title'       => ['required', 'string', 'max:255'],
@@ -264,7 +264,7 @@ final class MaintenanceTicketController extends Controller
     private function authorizeAccess(Proposal $proposal, Request $request): void
     {
         $user = $request->user();
-        if ($user->hasRole('klien') && $proposal->client_id !== $user->id) {
+        if ($user->hasAnyRole(['klien', 'jurusan']) && $proposal->client_id !== $user->id) {
             abort(403, 'Akses ditolak.');
         }
     }

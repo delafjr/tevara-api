@@ -255,9 +255,9 @@ final class PaymentController extends Controller
         $proposal = Proposal::findOrFail($id);
         $user     = $request->user();
 
-        // Hanya klien
-        if (!$user->hasRole('klien')) {
-            return $this->error('Hanya klien yang dapat mengupload bukti pembayaran.', 403);
+        // Hanya klien / jurusan pemilik proposal
+        if (!$user->hasAnyRole(['klien', 'jurusan'])) {
+            return $this->error('Hanya klien atau jurusan yang dapat mengupload bukti pembayaran.', 403);
         }
 
         // Klien hanya bisa upload ke proposal miliknya sendiri

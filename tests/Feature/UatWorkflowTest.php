@@ -98,6 +98,7 @@ class UatWorkflowTest extends TestCase
                 'item_id' => $itemId,
                 'note' => 'Perbaiki proses pembuatan berkas PDF.',
                 'assigned_student_id' => $this->student->id,
+                'due_date' => now()->addDays(7)->toDateString(),
             ]],
         ])->assertOk()
             ->assertJsonPath('data.review_status', 'NEEDS_IMPROVEMENT')
@@ -198,6 +199,7 @@ class UatWorkflowTest extends TestCase
                 'item_id' => $item->id,
                 'note' => 'Perbaiki autentikasi.',
                 'assigned_student_id' => $this->student->id,
+                'due_date' => now()->addDays(7)->toDateString(),
             ]],
         ])->assertOk();
 
@@ -354,6 +356,7 @@ class UatWorkflowTest extends TestCase
                 'item_id' => $itemId,
                 'note' => 'Tambahkan middleware idle session timeout.',
                 'assigned_student_id' => $this->student->id,
+                'due_date' => now()->addDays(7)->toDateString(),
             ]],
         ]);
 

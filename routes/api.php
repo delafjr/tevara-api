@@ -97,12 +97,12 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::post('proposals/{id}/handover/prepare', [ProposalHandoverController::class, 'prepare'])->whereNumber('id');
         });
 
-        Route::middleware('role:klien')->group(function () {
+        Route::middleware('role:klien|jurusan')->group(function () {
             Route::get('proposals/{id}/handover', [ProposalHandoverController::class, 'show'])->whereNumber('id');
             Route::patch('proposals/{id}/handover/approve', [ProposalHandoverController::class, 'approve'])->whereNumber('id');
         });
 
-        Route::middleware('role:klien|pengurus_tefa')->group(function () {
+        Route::middleware('role:klien|jurusan|pengurus_tefa')->group(function () {
             Route::get('proposals/{id}/handover/documentation', [ProposalHandoverController::class, 'downloadDocumentation'])->whereNumber('id');
             Route::get('proposals/{id}/handover/user-manual', [ProposalHandoverController::class, 'downloadUserManual'])->whereNumber('id');
             Route::get('proposals/{id}/handover/bast', [ProposalHandoverController::class, 'downloadBast'])->whereNumber('id');
@@ -139,8 +139,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::patch('proposals/{id}/contract/pm', [ProposalContractController::class, 'assignPm'])->whereNumber('id');
         });
 
-        // Unduh berkas SPK/kontrak (pengurus, PM proyek, atau klien/PIC pemilik proposal)
-        Route::middleware('role:pengurus_tefa|dosen|klien')->group(function () {
+        // Unduh berkas SPK/kontrak (pengurus, PM proyek, atau klien/jurusan/PIC pemilik proposal)
+        Route::middleware('role:pengurus_tefa|dosen|klien|jurusan')->group(function () {
             Route::get('proposals/{id}/contract/file', [ProposalContractController::class, 'download'])->whereNumber('id');
         });
 
@@ -156,11 +156,11 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         });
 
         // ── F-XX: Post-Handover Module Addition Requests ──
-        Route::middleware('role:klien')->group(function () {
+        Route::middleware('role:klien|jurusan')->group(function () {
             Route::post('proposals/{id}/modules', [ModuleController::class, 'store'])->whereNumber('id');
         });
 
-        Route::middleware('role:pengurus_tefa|klien')->group(function () {
+        Route::middleware('role:pengurus_tefa|klien|jurusan')->group(function () {
             Route::get('proposals/{id}/modules', [ModuleController::class, 'index'])->whereNumber('id');
             Route::patch('proposals/{id}/modules/{moduleId}/review', [ModuleController::class, 'review'])->whereNumber('id')->whereNumber('moduleId');
         });
@@ -193,14 +193,14 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             ->whereNumber('taskId');
 
         // ── F-06: UAT ──────────────────────────────────
-        // GET: klien, dosen, pengurus_tefa dapat melihat UAT
-        Route::middleware('role:klien|dosen|pengurus_tefa')->group(function () {
+        // GET: klien, jurusan, dosen, pengurus_tefa dapat melihat UAT
+        Route::middleware('role:klien|jurusan|dosen|pengurus_tefa')->group(function () {
             Route::get('proposals/uats', [UatController::class, 'index']);
             Route::get('proposals/{id}/uat', [UatController::class, 'show'])->whereNumber('id');
         });
 
-        // Klien mengisi hasil UAT; pengurus memeriksa dan menambahkan tindak lanjut.
-        Route::middleware('role:klien')->group(function () {
+        // Klien/Jurusan mengisi hasil UAT; pengurus memeriksa dan menambahkan tindak lanjut.
+        Route::middleware('role:klien|jurusan')->group(function () {
             Route::post('proposals/{id}/uat', [UatController::class, 'store'])->whereNumber('id');
             Route::put('proposals/{id}/uat', [UatController::class, 'update'])->whereNumber('id');
         });
@@ -213,13 +213,13 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::patch('proposals/{id}/status/testing', [UatController::class, 'setTesting'])->whereNumber('id');
         });
 
-        // PATCH signoff: hanya klien
-        Route::middleware('role:klien')->group(function () {
+        // PATCH signoff: klien & jurusan
+        Route::middleware('role:klien|jurusan')->group(function () {
             Route::patch('proposals/{id}/uat/signoff', [UatController::class, 'signoff'])->whereNumber('id');
         });
 
         // ── F-08: Maintenance Tickets ───────────────────
-        Route::middleware('role:klien|pengurus_tefa')->group(function () {
+        Route::middleware('role:klien|jurusan|pengurus_tefa')->group(function () {
             Route::get('proposals/{id}/maintenance-tickets', [MaintenanceTicketController::class, 'index'])->whereNumber('id');
             Route::post('proposals/{id}/maintenance-tickets', [MaintenanceTicketController::class, 'store'])->whereNumber('id');
             Route::get('proposals/{id}/maintenance-tickets/{ticketId}', [MaintenanceTicketController::class, 'show'])->whereNumber('id')->whereNumber('ticketId');
@@ -233,11 +233,11 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         });
 
         // ── F-08b: Warranty / Maintenance Extension Requests ──
-        Route::middleware('role:klien|pengurus_tefa')->group(function () {
+        Route::middleware('role:klien|jurusan|pengurus_tefa')->group(function () {
             Route::get('proposals/{id}/warranty-extensions', [WarrantyExtensionController::class, 'index'])->whereNumber('id');
             Route::post('proposals/{id}/warranty-extensions', [WarrantyExtensionController::class, 'store'])->whereNumber('id');
         });
-        Route::middleware('role:klien')->group(function () {
+        Route::middleware('role:klien|jurusan')->group(function () {
             Route::patch('proposals/{id}/warranty-extensions/{reqId}/respond', [WarrantyExtensionController::class, 'respond'])->whereNumber('id')->whereNumber('reqId');
         });
         Route::middleware('role:pengurus_tefa')->group(function () {
@@ -254,8 +254,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 ->whereNumber('id')->whereNumber('paymentId');
         });
 
-        // PATCH upload bukti: hanya klien
-        Route::middleware('role:klien')->group(function () {
+        // PATCH upload bukti & download invoice: klien & jurusan
+        Route::middleware('role:klien|jurusan')->group(function () {
             Route::get('payments/{paymentId}/invoice', [PaymentController::class, 'downloadInvoice'])
                 ->whereNumber('paymentId');
             Route::patch('proposals/{id}/payments/{paymentId}/proof', [PaymentController::class, 'uploadProof'])

@@ -68,7 +68,7 @@ final class UatController extends Controller
             // Pengurus TeFa can view all eligible proposals
         } elseif ($user->hasRole('dosen')) {
             $query->where('pm_id', $user->id);
-        } elseif ($user->hasRole('klien')) {
+        } elseif ($user->hasAnyRole(['klien', 'jurusan'])) {
             $query->where('client_id', $user->id);
         } else {
             abort(403, 'Akses ditolak.');
@@ -819,9 +819,9 @@ final class UatController extends Controller
         $proposal = Proposal::findOrFail($id);
         $user     = $request->user();
 
-        // Hanya klien pemilik proposal ini yang bisa sign-off
-        if (!$user->hasRole('klien')) {
-            return $this->error('Hanya klien yang dapat melakukan sign-off UAT.', 403);
+        // Hanya klien / jurusan pemilik proposal ini yang bisa sign-off
+        if (!$user->hasAnyRole(['klien', 'jurusan'])) {
+            return $this->error('Hanya klien atau jurusan yang dapat melakukan sign-off UAT.', 403);
         }
 
         if ((int) $proposal->client_id !== $user->id) {
@@ -1028,12 +1028,12 @@ final class UatController extends Controller
 
     private function authorizeClient(Proposal $proposal, mixed $user): void
     {
-        if (! $user->hasRole('klien') || (int) $proposal->client_id !== (int) $user->id) {
-            abort(403, 'Hanya Klien pemilik proyek yang dapat mengirim hasil UAT.');
+        if (! $user->hasAnyRole(['klien', 'jurusan']) || (int) $proposal->client_id !== (int) $user->id) {
+            abort(403, 'Hanya Klien/Jurusan pemilik proyek yang dapat mengirim hasil UAT.');
         }
     }
 
-    /** Klien, dosen, dan pengurus dapat melihat UAT. */
+    /** Klien, jurusan, dosen, dan pengurus dapat melihat UAT. */
     private function authorizeView(mixed $proposal, mixed $user): void
     {
         if ($user->hasRole('pengurus_tefa')) {
@@ -1044,7 +1044,7 @@ final class UatController extends Controller
             return;
         }
 
-        if ($user->hasRole('klien') && (int) $proposal->client_id === $user->id) {
+        if ($user->hasAnyRole(['klien', 'jurusan']) && (int) $proposal->client_id === $user->id) {
             return;
         }
 
