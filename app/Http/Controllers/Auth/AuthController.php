@@ -6,7 +6,6 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
-use App\Http\Requests\Auth\RegisterRequest;
 use App\Http\Resources\User\UserResource;
 use App\Services\AuthService;
 use App\Traits\ApiResponse;
@@ -23,60 +22,6 @@ final class AuthController extends Controller
     public function __construct(
         private readonly AuthService $authService
     ) {}
-
-    #[OA\Post(
-        path: '/auth/register',
-        summary: 'Register user baru',
-        description: 'Mendaftarkan user baru dan langsung mengembalikan token Sanctum. Role default adalah mahasiswa jika tidak diisi.',
-        tags: ['Auth'],
-        requestBody: new OA\RequestBody(
-            required: true,
-            content: new OA\JsonContent(
-                required: ['name', 'email', 'password', 'password_confirmation'],
-                properties: [
-                    new OA\Property(property: 'name', type: 'string', example: 'Dela Fajar Mulia'),
-                    new OA\Property(property: 'email', type: 'string', format: 'email', example: 'dela@example.com'),
-                    new OA\Property(property: 'password', type: 'string', format: 'password', example: 'password123'),
-                    new OA\Property(property: 'password_confirmation', type: 'string', format: 'password', example: 'password123'),
-                    new OA\Property(property: 'phone_number', type: 'string', nullable: true, example: '6288228893279'),
-                    new OA\Property(property: 'role', type: 'string', enum: ['klien', 'pengurus_tefa', 'dosen', 'mahasiswa', 'jurusan'], example: 'mahasiswa'),
-                ]
-            )
-        ),
-        responses: [
-            new OA\Response(
-                response: 201,
-                description: 'Registrasi berhasil',
-                content: new OA\JsonContent(
-                    properties: [
-                        new OA\Property(property: 'success', type: 'boolean', example: true),
-                        new OA\Property(property: 'message', type: 'string', example: 'Registrasi berhasil'),
-                        new OA\Property(
-                            property: 'data',
-                            type: 'object',
-                            properties: [
-                                new OA\Property(property: 'user', ref: '#/components/schemas/User'),
-                                new OA\Property(property: 'token', type: 'string', example: '1|raNd0mToKenStr1ng...'),
-                            ]
-                        ),
-                    ]
-                )
-            ),
-            new OA\Response(response: 422, description: 'Validasi gagal (email sudah ada, password kurang kuat/tidak cocok, dll)'),
-        ]
-    )]
-    public function register(RegisterRequest $request): JsonResponse
-    {
-        $result = $this->authService->register($request->validated());
-
-        return $this->created(
-            message: 'Registrasi berhasil',
-            data: [
-                'user'  => new UserResource($result['user']),
-                'token' => $result['token'],
-            ]
-        );
-    }
 
     #[OA\Post(
         path: '/auth/login',

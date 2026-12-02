@@ -83,10 +83,6 @@ final class NotificationService
             'title'   => 'Anda Ditambahkan ke Proyek',
             'message' => 'Anda ditambahkan ke tim proyek :code - :title sebagai :role.',
         ],
-        'client.registration_requested' => [
-            'title'   => 'Pendaftaran Klien Baru',
-            'message' => ':name (:email) mendaftar sebagai :role. Mohon lakukan verifikasi.',
-        ],
         'task.assigned' => [
             'title'   => 'Task Baru',
             'message' => 'Anda mendapat task ":task" pada proyek :code.',
