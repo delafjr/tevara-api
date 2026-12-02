@@ -39,9 +39,9 @@ final class ProposalHandoverController extends Controller
         tags: ['F-07: BAST'],
         responses: [new OA\Response(response: 200, description: 'Daftar proyek untuk proses BAST')]
     )]
-    public function indexForPengurus(): JsonResponse
+    public function indexForPengurus(Request $request): JsonResponse
     {
-        $projects = Proposal::query()
+        $query = Proposal::query()
             ->where(function ($query) {
                 $query->whereHas('uatResults')
                     ->orWhereHas('projectTeams.uatResults');
@@ -52,8 +52,15 @@ final class ProposalHandoverController extends Controller
                 'client.clientProfile.user',
                 'uatResults',
                 'projectTeams.uatResults',
-            ])
-            ->latest()
+            ]);
+
+        if ($request->has('eligible')) {
+            // Filter khusus untuk yang memenuhi syarat BAST (UAT passed & belum disetujui klien)
+            $query->whereHas('uatResults', fn($q) => $q->where('overall_result', 'PASSED')->whereNotNull('signed_off_at'))
+                  ->orWhereHas('projectTeams.uatResults', fn($q) => $q->where('overall_result', 'PASSED')->whereNotNull('signed_off_at'));
+        }
+
+        $projects = $query->latest()
             ->get()
             ->map(function (Proposal $proposal) {
                 $uat = $proposal->uatResults
