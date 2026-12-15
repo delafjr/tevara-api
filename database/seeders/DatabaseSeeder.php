@@ -14,6 +14,7 @@ class DatabaseSeeder extends Seeder
             UserSeeder::class,
             ClientSeeder::class,
             ProposalSeeder::class,
+            NotificationSeeder::class,
         ]);
     }
 }

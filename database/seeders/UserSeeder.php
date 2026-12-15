@@ -2,9 +2,9 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
 use App\Models\LecturerProfile;
 use App\Models\StudentProfile;
+use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
@@ -16,10 +16,10 @@ class UserSeeder extends Seeder
         // PENGURUS TEFA
         // ──────────────────────────────────────────
         $pengurus = User::firstOrCreate(
-            ['email' => 'pengurus@tevara.id'],
+            ['email' => 'tevara.trk2026@gmail.com'],
             [
-                'name'         => 'Admin Pengurus TeFa',
-                'password'     => Hash::make('password'),
+                'name' => 'Admin Pengurus TeFa',
+                'password' => Hash::make('password'),
                 'phone_number' => '628112345678',
             ]
         );
@@ -31,8 +31,8 @@ class UserSeeder extends Seeder
         $jurusan = User::firstOrCreate(
             ['email' => 'jurusan.ti@polines.ac.id'],
             [
-                'name'         => 'Jurusan Teknik Informatika',
-                'password'     => Hash::make('password'),
+                'name' => 'Jurusan Teknik Informatika',
+                'password' => Hash::make('password'),
                 'phone_number' => '62243562700',
             ]
         );
@@ -65,7 +65,7 @@ class UserSeeder extends Seeder
             ['name' => 'Sukamto, S.Kom., M.T.',                      'email' => 'sukamto@polines.ac.id',          'phone' => '6234356767809', 'nidn' => '0000000020'],
             ['name' => 'Eri Eli Lavindi, S.Kom., M.Kom.',            'email' => 'erielilavindi@polines.ac.id',    'phone' => '6289667978096', 'nidn' => '0000000021'],
             ['name' => 'Tahan Prahara, S.T., M.Kom.',                'email' => 'tahanprahara@polines.ac.id',     'phone' => '6281234567301', 'nidn' => '0000000022'],
-            ['name' => 'Arif Fitra Setyawan, S.Pd., M.Kom.',         'email' => 'ariffitrasetyawan@polines.ac.id','phone' => '6245345345234', 'nidn' => '0000000023'],
+            ['name' => 'Arif Fitra Setyawan, S.Pd., M.Kom.',         'email' => 'ariffitrasetyawan@polines.ac.id', 'phone' => '6245345345234', 'nidn' => '0000000023'],
             ['name' => 'Filda Hulwani Dewi, M.Pd.',                  'email' => 'fildahulwanidewi@polines.ac.id', 'phone' => '6234567345622', 'nidn' => '0000000024'],
             ['name' => 'Suko Tyas Pernanda, M.Cs.',                  'email' => 'sukotyaspernanda@polines.ac.id', 'phone' => '6234343409090', 'nidn' => '0000000025'],
         ];
@@ -74,8 +74,8 @@ class UserSeeder extends Seeder
             $user = User::firstOrCreate(
                 ['email' => $d['email']],
                 [
-                    'name'         => $d['name'],
-                    'password'     => Hash::make($d['nidn']),
+                    'name' => $d['name'],
+                    'password' => Hash::make($d['nidn']),
                     'phone_number' => $d['phone'],
                 ]
             );
@@ -139,7 +139,7 @@ class UserSeeder extends Seeder
             ['name' => 'Lukman Arif Wicaksono',                   'email' => 'lukman.43325113@mhs.polines.ac.id',    'phone' => '6285600844632',  'nim' => '4.33.25.1.13', 'prodi' => 'D3 Teknik Informatika', 'pw' => '43325113'],
             ['name' => 'Maulidya Nurul Muharromah',               'email' => 'maulidya.43325114@mhs.polines.ac.id',  'phone' => '6285643231896',  'nim' => '4.33.25.1.14', 'prodi' => 'D3 Teknik Informatika', 'pw' => '43325114'],
             ['name' => 'Muhammad Arya Bima Surya Pratama',        'email' => 'muhammad.43325115@mhs.polines.ac.id',  'phone' => '6281319700112',  'nim' => '4.33.25.1.15', 'prodi' => 'D3 Teknik Informatika', 'pw' => '43325115'],
-            ['name' => "Muhammad Dzakyy An Nafi",                 'email' => 'muhammad.43325116@mhs.polines.ac.id',  'phone' => '6285257818484',  'nim' => '4.33.25.1.16', 'prodi' => 'D3 Teknik Informatika', 'pw' => '43325116'],
+            ['name' => 'Muhammad Dzakyy An Nafi',                 'email' => 'muhammad.43325116@mhs.polines.ac.id',  'phone' => '6285257818484',  'nim' => '4.33.25.1.16', 'prodi' => 'D3 Teknik Informatika', 'pw' => '43325116'],
             ['name' => 'Muhammad Irfan',                          'email' => 'muhammad.43325117@mhs.polines.ac.id',  'phone' => '6289503113308',  'nim' => '4.33.25.1.17', 'prodi' => 'D3 Teknik Informatika', 'pw' => '43325117'],
             ['name' => 'Muhammad Rhafi Hairy Muslim',             'email' => 'muhammad.43325118@mhs.polines.ac.id',  'phone' => '6289655067081',  'nim' => '4.33.25.1.18', 'prodi' => 'D3 Teknik Informatika', 'pw' => '43325118'],
             ['name' => 'Mukhlish Pratama Mulya',                  'email' => 'mukhlish.43325119@mhs.polines.ac.id',  'phone' => '6287790486431',  'nim' => '4.33.25.1.19', 'prodi' => 'D3 Teknik Informatika', 'pw' => '43325119'],
@@ -182,8 +182,8 @@ class UserSeeder extends Seeder
             $user = User::firstOrCreate(
                 ['email' => $m['email']],
                 [
-                    'name'         => $m['name'],
-                    'password'     => Hash::make($m['pw']),
+                    'name' => $m['name'],
+                    'password' => Hash::make($m['pw']),
                     'phone_number' => $m['phone'],
                 ]
             );
@@ -192,7 +192,7 @@ class UserSeeder extends Seeder
             StudentProfile::firstOrCreate(
                 ['user_id' => $user->id],
                 [
-                    'nim'           => $m['nim'],
+                    'nim' => $m['nim'],
                     'study_program' => $m['prodi'],
                 ]
             );
